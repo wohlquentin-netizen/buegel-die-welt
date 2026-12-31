@@ -15,7 +15,7 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 
 ## Aktueller Stand
 
-**Etappe 4 – Streamer-Show und Bügel-Zeugnis**
+**Etappe 5 – Bedienung, Einstellungen, Feinschliff**
 
 - 3D-Weltraum mit zerknitterten Planeten, Faltenbergen und Atmosphäre
 - Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
@@ -30,10 +30,15 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 - Vorher-nachher-Zeitraffer aus echten Zwischenbildern der 3D-Welt (inkl. sauberem Fallback, wenn keine Aufnahmen vorliegen)
 - Abschlusskarte „Bügel-Zeugnis“ mit Sternen, Werten, Auszahlung, Zeitraffer-Wiedergabe und „Zeugnis als PNG“-Export
 - Streamer-Ansicht (Tab): großer Ticker mit Live-Lage, großer Live-Moment, aufgeräumte Anzeige ohne Detail-Panels
+- Pause-Menü mit wechselndem Einsteiger-Tipp, Hilfe & Steuerung, Einstellungen, Werkstatt, Neustart und Hauptmenü
+- Hilfe- und Steuerungsseite (auch aus der Pause und mit F1) mit allen Steuerungen und fünf Tipps
+- Einsteiger-Tipps als Ablauf (Bügeln, Temperatur, Dampfwolken, Kamera), abschaltbar und einmalig gespeichert
+- Einstellungen: Lautstärken, Maus-Empfindlichkeit, Vollbild, Streamer-Ansicht, Bildschirm-Wackeln, Einsteiger-Tipps, Große Schrift, Standard wiederherstellen und Spielstand zurücksetzen mit Sicherheitsabfrage
+- Soundkulisse: prozedurale Weltraum-Kulisse unter der Musik, neue Klänge für Pause, Weiter und Tipp, leisere Musik in der Pause
 - Hauptmenü, HUD mit Chaos-Anzeige, Pause, Einstellungen, Hilfe, Speichern
-- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-4`
+- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-5`
 
-Die nächsten Etappen (Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
+Die letzte Etappe (Koop-Grundgerüst, optionale Steam-Schicht & finaler Release) steht in [PLAN.md](PLAN.md).
 
 ## Steuerung
 
@@ -48,6 +53,7 @@ Die nächsten Etappen (Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in
 | B | Werkstatt öffnen |
 | Esc | Pause / Menü |
 | Tab | Streamer-Ansicht mit Ticker und Live-Moment |
+| F1 | Hilfe & Steuerung (auch aus der Pause) |
 
 ## Projekt
 

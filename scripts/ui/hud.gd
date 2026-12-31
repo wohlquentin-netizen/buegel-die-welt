@@ -728,6 +728,7 @@ func _controls_hint_text(snap: Dictionary) -> String:
 	if bool(snap.get("workshop_enabled", false)):
 		parts.append("B: WERKSTATT")
 	parts.append("TAB: STREAMER")
+	parts.append("F1: HILFE")
 	parts.append("ESC: PAUSE")
 	return "  ·  ".join(parts)
 

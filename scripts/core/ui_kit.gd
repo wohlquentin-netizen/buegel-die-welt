@@ -30,6 +30,23 @@ const DANGER_PRESSED := Color(0.8, 0.18, 0.24, 1.0)
 
 const FONT_TITLE_PATH := "res://assets/fonts/Bangers-Regular.ttf"
 const FONT_BODY_PATH := "res://assets/fonts/VarelaRound-Regular.ttf"
+const TEXT_SCALE_LARGE := 1.15
+
+
+static func scaled_font_size(base_size: int, large: bool) -> int:
+	if not large:
+		return base_size
+	return int(round(float(base_size) * TEXT_SCALE_LARGE))
+
+
+static func apply_text_scale(root: Node, large: bool) -> void:
+	if root == null:
+		return
+	if root is Control and (root as Control).has_meta("base_fs"):
+		var base_size := int((root as Control).get_meta("base_fs"))
+		(root as Control).add_theme_font_size_override("font_size", scaled_font_size(base_size, large))
+	for child in root.get_children():
+		apply_text_scale(child, large)
 
 
 static func title_font() -> Font:
@@ -93,6 +110,7 @@ static func make_button(text: String, kind: String = "primary", min_size: Vector
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", body_font())
 	b.add_theme_font_size_override("font_size", font_size)
+	b.set_meta("base_fs", font_size)
 
 	var bg := CORAL
 	var hover := CORAL_HOVER
@@ -178,6 +196,7 @@ static func make_label(text: String, font_size: int = 20, color: Color = CREAM, 
 	l.text = text
 	l.add_theme_font_override("font", title_font() if font_kind == "title" else body_font())
 	l.add_theme_font_size_override("font_size", font_size)
+	l.set_meta("base_fs", font_size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = align as HorizontalAlignment
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

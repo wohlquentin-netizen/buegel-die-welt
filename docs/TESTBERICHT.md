@@ -117,6 +117,13 @@ Dabei gefunden und behoben:
 - Die Brandflecken-Zelle des Zeugnisses schnitt „entstanden“ ab → gekürzt auf „0 aktiv · 0 neu“.
 - Der PNG-Export enthielt unter der Karte leeren Platz → Export wird jetzt auf die natürliche Kartenhöhe zugeschnitten.
 
+### Windows-Build (GitHub Actions)
+
+- **CI-Lauf 52938206857 (Commit 9c08086):** alle Schritte erfolgreich – Quellcode-Commit auf `main`, Headless-Testlauf, OpenGL-Testlauf unter Xvfb/Mesa, Windows-Export, ZIP, Artefakt und Release.
+  - Release: `https://github.com/wohlquentin-netizen/buegel-die-welt/releases/tag/etappe-4`
+  - `BuegelDieWelt-Etappe-4-Windows-x86_64.zip`: 30.445.876 Bytes (30,4 MB), dazu `SHA256SUMS.txt` mit SHA-256 `9e105daa143d218d85b6e0739d58bdb65ddc5524b1a1fd05c548bfe05d3a284e`.
+  - Die Testläufe im CI nutzten dieselbe Suite wie lokal (213 bestanden im Headless-Lauf, 212 mit Renderer); die CI-Schritte endeten mit Exit-Code 0. Dieser Eintrag wurde erst in Etappe 5 nachgetragen.
+
 ### Was in Etappe 4 nicht geprüft werden konnte
 
 - **PNG-Export ohne Renderer:** Im Headless-Testlauf (und nur dort) greift ein grafischer Fallback ohne Schrift (Papier, Sterne, Zeitraffer-Bilder); er ist als gültige PNG geprüft. Im echten Renderer enthält das exportierte Zeugnis die vollständige Karte mit Text (als Datei und Screenshot geprüft).
@@ -124,3 +131,31 @@ Dabei gefunden und behoben:
 - **Echte Klicks auf die neuen Schaltflächen:** Export, Zeitraffer-Wiedergabe und Zurück-Schaltflächen wurden über ihre Methoden ausgelöst; kein Mensch hat sie mit der Maus angeklickt.
 - **Langer Zeitraffer im echten Spielverlauf:** Die echten Aufnahmen wurden im Sichtprüf-Harness und Test ausgelöst; die automatischen Aufnahmen per Intervall, Fortschritts-Marken und nach Wolken-Rückschritt sind implementiert, aber nicht über eine komplette lange Spielrunde beobachtet.
 - **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, Ton mit Ohren, echte Grafikkarte, andere Auflösungen, Balance in echten Spielrunden.
+
+## Etappe 5 – Bedienung, Einstellungen, Feinschliff
+
+### Was neu ist
+
+- Pause-Menü mit wechselndem Einsteiger-Tipp, „Hilfe & Steuerung“, Einstellungen, Werkstatt, Neustart und Hauptmenü; die Musik wird in der Pause leiser.
+- Hilfe- und Steuerungsseite (aus dem Menü, aus der Pause und mit F1 im Spiel) mit allen Steuerungen und fünf Tipps aus `data/game_values.json`.
+- Einsteiger-Tipps als geregelter Ablauf (Bügeln → Temperatur → Dampfwolken → Kamera): Jeder Tipp bleibt `tip_dwell` Sekunden, danach erscheint der nächste; nach dem letzten Tipp merkt sich der Spielstand den Abschluss. Abschaltbar in den Einstellungen.
+- Einstellungen: Lautstärken, Maus-Empfindlichkeit, Vollbild, Streamer-Ansicht, Bildschirm-Wackeln, Einsteiger-Tipps, Große Schrift (Barrierefreiheit), Einstellungen zurücksetzen und Spielstand zurücksetzen mit Sicherheitsabfrage.
+- Soundkulisse: neue prozedurale Klänge für Pause, Weiter und Tipp, eine nahtlose Weltraum-Kulisse unter der Musik und Absenkung der Musik in der Pause.
+- Fehlerbehebungen: Die Werkstatt aus der Pause hält das Spiel jetzt an und führt beim Schließen zurück zur Pause (vorher lief die Welt hinter der Werkstatt weiter); die Hilfe lässt sich auch im Spiel öffnen; der Tipp-Ablauf blieb vorher beim Temperatur-Tipp hängen und erreichte die Schritte „Dampfwolken“ und „Kamera“ nie.
+
+### Automatische Tests
+
+- Testsuite `tests/test_runner.tscn`: **277 bestanden, 0 fehlgeschlagen** im Headless-Modus, **276 bestanden, 0 fehlgeschlagen** mit echtem OpenGL-Renderer (Xvfb + Mesa llvmpipe). Der eine Prüfpunkt Unterschied ist wieder die Headless-Fallback-Prüfung des Zeugnis-Exports.
+- Neu in Etappe 5 geprüft: Spielwerte auf Etappe 5, Tipp-Konfiguration, Klang-Regler, Hilfe-Tipps in den Daten; Speichern und Laden von Großer Schrift und Einsteiger-Tipps, Deckelung der Maus-Empfindlichkeit, Vollbild-Umschaltung, Zurücksetzen der Einstellungen auf Standard (auch gespeichert); Erzeugung aller 22 Klänge mit gültigen WAV-Daten, Schleifen für Musik und Kulisse, Einzelton für den Tipp, Dämpfung der Musik in der Pause und Aufhebung, Stoppen und Neustarten von Musik und Kulisse; Tipp-Ablauf (Bügeln → Temperatur → Dampfwolken → Kamera → Abschluss gespeichert, Moment „Tipps komplett“, Abschalten und Einschalten); Pause mit Tipp und Musikdämpfung, Hilfe aus der Pause (alle Steuerungen und alle Tipps), Rückkehr zur Pause aus Hilfe, Werkstatt und Einstellungen, Werkstatt hält die Welt an, F1 öffnet die Hilfe im Spiel; Große Schrift vergrößert die HUD-Texte und stellt sie zurück; Spielstand zurücksetzen (erster Klick fragt nur nach, zweiter löscht Spielstand, Datei und Freischaltungen, aus dem Menü und aus der Pause); kompletter Durchlauf: virtuelles Bügeln mit Mauszielen auf die größten verbliebenen Falten und Dampfstoß-Kühlung bis 100 %, ohne Brandflecken, Tipps laufen dabei komplett durch, Abschluss mit Bügel-Zeugnis, Sternen, Auszahlung und Speicherung.
+
+### Sichtprüfung
+
+Angesehen (1280 × 720, echter Renderer): HUD mit neuem Tipp-Panel („TIPP · FALTEN SIND BERGE · SCHRITT 1/4“) und F1 in der Steuerzeile, Pause-Menü mit Tipp-Kasten und sechs Schaltflächen, Hilfe-Seite mit zwei Spalten (Steuerung links, fünf Tipps rechts), Einstellungen mit „Große Schrift“ und Spielstand-Abschnitt, Einstellungen mit entschärfter Zurücksetzen-Schaltfläche („WIRKLICH? ALLES GEHT VERLOREN“) sowie Einstellungen mit Großer Schrift. Alle Ansichten passten ohne Überlappung ins Fenster.
+
+### Was in Etappe 5 nicht geprüft werden konnte
+
+- **Klänge mit Ohren:** Die neue Kulisse, die Pause-, Weiter- und Tipp-Klänge und die Musikdämpfung sind erzeugt und auf gültige Daten und Lautstärkewerte geprüft, wurden hier aber nicht angehört.
+- **Echte Mausklicks auf die neuen Schaltflächen:** Pause, Hilfe, Werkstatt, Große Schrift und Zurücksetzen wurden über ihre Methoden ausgelöst; kein Mensch hat sie angeklickt.
+- **Große Schrift in allen Ansichten:** Sichtgeprüft wurde die Einstellungen-Seite; die Skalierung wirkt auf alle Texte des UI-Baums, weitere Ansichten wurden nicht einzeln angesehen.
+- **Kompletter Durchlauf mit echten Eingaben:** Der Durchlauf nutzte die echten Bügel-, Hitze-, Dampf- und Abschlussregeln, aber ein virtuelles Mausziel statt einer Hand am Gerät; Dampfwolken und Proteste wurden in diesem Durchlauf nicht ausgelöst (die Chaos-Regeln sind aus Etappe 3 getestet).
+- **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, echte Grafikkarte, andere Auflösungen, Balance in echten Spielrunden.

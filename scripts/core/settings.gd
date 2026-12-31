@@ -13,6 +13,7 @@ var fullscreen: bool = false
 var streamer_mode: bool = false
 var screen_shake: bool = true
 var show_tips: bool = true
+var large_text: bool = false
 
 var _loaded := false
 
@@ -45,6 +46,7 @@ func load_settings() -> void:
 	streamer_mode = bool(cfg.get_value("video", "streamer_mode", streamer_mode))
 	screen_shake = bool(cfg.get_value("video", "screen_shake", screen_shake))
 	show_tips = bool(cfg.get_value("gameplay", "show_tips", show_tips))
+	large_text = bool(cfg.get_value("accessibility", "large_text", large_text))
 	_loaded = true
 
 
@@ -58,6 +60,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "streamer_mode", streamer_mode)
 	cfg.set_value("video", "screen_shake", screen_shake)
 	cfg.set_value("gameplay", "show_tips", show_tips)
+	cfg.set_value("accessibility", "large_text", large_text)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -143,6 +146,12 @@ func set_show_tips(value: bool) -> void:
 	changed.emit()
 
 
+func set_large_text(value: bool) -> void:
+	large_text = value
+	save_settings()
+	changed.emit()
+
+
 func reset_defaults() -> void:
 	master_volume = 0.85
 	music_volume = 0.65
@@ -152,5 +161,6 @@ func reset_defaults() -> void:
 	streamer_mode = false
 	screen_shake = true
 	show_tips = true
+	large_text = false
 	apply_all()
 	save_settings()

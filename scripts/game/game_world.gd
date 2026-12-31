@@ -86,6 +86,10 @@ var _milestone_flags: Dictionary = {}
 var _moment_cooldowns: Dictionary = {}
 var _first_iron_done := false
 var _idle_time := 0.0
+var _tip_seen: Dictionary = {}
+var _tip_current := ""
+var _tip_timer := 0.0
+var _tip_done_announced := false
 var _finish_timer := 0.0
 var _finish_hold := 1.25
 var _finish_capture_at := 1.1
@@ -400,6 +404,10 @@ func start_level(planet_data: Dictionary) -> void:
 	_moment_cooldowns.clear()
 	_first_iron_done = false
 	_idle_time = 0.0
+	_tip_seen.clear()
+	_tip_current = ""
+	_tip_timer = 0.0
+	_tip_done_announced = false
 	_finish_timer = 0.0
 	_finish_capture_done = false
 	_final_summary = {}
@@ -891,6 +899,7 @@ func _process_play(delta: float) -> void:
 	_update_camera(delta)
 	_update_timelapse(delta)
 	_update_play_input(delta)
+	_update_beginner_tips(delta)
 	_update_auto_workers(delta)
 	_update_chaos(delta)
 	_update_timelapse_capture(delta)
@@ -1981,7 +1990,7 @@ func get_hud_snapshot() -> Dictionary:
 		"wind_ready": _wind_cooldown <= 0.001,
 		"last_moment": _last_moment.duplicate(),
 		"tutorial_step": _current_tutorial_step(),
-		"tutorial_visible": Settings.show_tips and not bool(SaveManager.data.get("tutorial_done", false)) and mode == MODE_PLAY,
+		"tutorial_visible": _tips_active() and _tip_current != "",
 		"first_iron_done": _first_iron_done,
 		"chaos_enabled": chaos_enabled,
 		"workshop_enabled": true,
@@ -1992,14 +2001,65 @@ func get_hud_snapshot() -> Dictionary:
 	}
 
 
+func _tips_active() -> bool:
+	return Settings.show_tips and not bool(SaveManager.data.get("tutorial_done", false)) and mode == MODE_PLAY
+
+
 func _current_tutorial_step() -> String:
+	if not _tips_active():
+		return ""
+	return _tip_current
+
+
+func _wanted_tip() -> String:
 	if not _first_iron_done:
 		return "iron"
-	if heat > _safe_temp() * 0.72 and not spraying:
+	if not _tip_seen.has("heat"):
 		return "heat"
-	if not Settings.show_tips or bool(SaveManager.data.get("tutorial_done", false)):
-		return ""
-	return "heat"
+	var progress := 0.0
+	if planet != null:
+		progress = planet.get_progress()
+	if not _tip_seen.has("wind") and (progress >= float(cfg_tutorial.get("tip_wind_progress", 0.18)) or int(stats.get("clouds_spawned", 0)) > 0):
+		return "wind"
+	if not _tip_seen.has("camera") and progress >= float(cfg_tutorial.get("tip_camera_progress", 0.34)):
+		return "camera"
+	return ""
+
+
+func _update_beginner_tips(delta: float) -> void:
+	if not _tips_active():
+		_tip_current = ""
+		_tip_timer = 0.0
+		return
+	var wanted := _wanted_tip()
+	if wanted != _tip_current:
+		_tip_current = wanted
+		_tip_timer = 0.0
+		if wanted != "":
+			AudioManager.play_sfx("tip", 1.0, -5.0)
+	if _tip_current == "" or _tip_current == "iron":
+		return
+	var dwell := maxf(0.5, float(cfg_tutorial.get("tip_dwell", 8.0)))
+	_tip_timer += delta
+	if _tip_timer >= dwell:
+		_tip_seen[_tip_current] = true
+		_tip_timer = 0.0
+		_tip_current = ""
+		_check_tutorial_finished()
+		if _tips_active():
+			var next_wanted := _wanted_tip()
+			if next_wanted != "":
+				_tip_current = next_wanted
+				AudioManager.play_sfx("tip", 1.0, -5.0)
+
+
+func _check_tutorial_finished() -> void:
+	if not (_tip_seen.has("heat") and _tip_seen.has("wind") and _tip_seen.has("camera")):
+		return
+	SaveManager.mark_tutorial_done()
+	if not _tip_done_announced:
+		_tip_done_announced = true
+		_emit_moment("tutorial_all_done", "Tipps komplett! Du weißt jetzt alles – viel Spaß beim Bügeln.")
 
 
 func mark_tutorial_done() -> void:

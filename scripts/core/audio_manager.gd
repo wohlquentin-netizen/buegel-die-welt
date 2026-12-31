@@ -7,10 +7,12 @@ const TAU_F := TAU
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
+var _ambience: AudioStreamPlayer
 var _iron: AudioStreamPlayer
 var _next_player := 0
 var _rng := RandomNumberGenerator.new()
 var _iron_active := false
+var _ducked := false
 
 
 func _ready() -> void:
@@ -26,6 +28,11 @@ func _ready() -> void:
 	_music.stream = _sounds.get("music")
 	_music.volume_db = float(GameData.audio_cfg().get("music_volume_db", -7.0))
 	add_child(_music)
+	_ambience = AudioStreamPlayer.new()
+	_ambience.bus = "Musik"
+	_ambience.stream = _sounds.get("ambience")
+	_ambience.volume_db = float(GameData.audio_cfg().get("ambience_volume_db", -17.0))
+	add_child(_ambience)
 	_iron = AudioStreamPlayer.new()
 	_iron.bus = "Effekte"
 	_iron.stream = _sounds.get("iron_loop")
@@ -36,11 +43,46 @@ func _ready() -> void:
 func play_music() -> void:
 	if _music != null and not _music.playing:
 		_music.play()
+	if _ambience != null and not _ambience.playing:
+		_ambience.play()
 
 
 func stop_music() -> void:
 	if _music != null:
 		_music.stop()
+	if _ambience != null:
+		_ambience.stop()
+
+
+func is_music_playing() -> bool:
+	return _music != null and _music.playing
+
+
+func is_ambience_playing() -> bool:
+	return _ambience != null and _ambience.playing
+
+
+func is_ducked() -> bool:
+	return _ducked
+
+
+func set_duck(paused: bool) -> void:
+	if _ducked == paused:
+		return
+	_ducked = paused
+	var cfg := GameData.audio_cfg()
+	var music_db := float(cfg.get("music_volume_db", -7.0))
+	var ambience_db := float(cfg.get("ambience_volume_db", -17.0))
+	if _music != null:
+		_music.volume_db = music_db + (float(cfg.get("music_paused_db", -12.0)) if paused else 0.0)
+	if _ambience != null:
+		_ambience.volume_db = ambience_db + (float(cfg.get("ambience_paused_db", -8.0)) if paused else 0.0)
+
+
+func get_stream(sound: String) -> AudioStream:
+	if not _sounds.has(sound):
+		return null
+	return _sounds[sound] as AudioStream
 
 
 func has_sound(sound: String) -> bool:
@@ -207,8 +249,36 @@ func _build_sounds() -> void:
 		[0.0, 0.1, 220.0, 190.0, 0.18, "square", 0.005, 0.04],
 		[0.12, 0.1, 190.0, 160.0, 0.16, "square", 0.005, 0.05]
 	]), false)
+	_sounds["pause"] = _make_wav(_seq(0.28, [
+		[0.0, 0.12, 520.0, 520.0, 0.16, "soft", 0.006, 0.08],
+		[0.1, 0.16, 390.0, 390.0, 0.15, "soft", 0.006, 0.12]
+	]), false)
+	_sounds["resume"] = _make_wav(_seq(0.28, [
+		[0.0, 0.12, 390.0, 390.0, 0.15, "soft", 0.006, 0.08],
+		[0.1, 0.16, 523.25, 523.25, 0.16, "soft", 0.006, 0.12]
+	]), false)
+	_sounds["tip"] = _make_wav(_seq(0.34, [
+		[0.0, 0.1, 880.0, 880.0, 0.14, "tri", 0.004, 0.06],
+		[0.09, 0.2, 1174.66, 1174.66, 0.13, "tri", 0.004, 0.14]
+	]), false)
 	_sounds["iron_loop"] = _make_wav(_build_iron_loop(), true)
 	_sounds["music"] = _make_wav(_build_music(), true)
+	_sounds["ambience"] = _make_wav(_build_ambience(), true)
+
+
+func _build_ambience() -> PackedFloat32Array:
+	# Ruhige Weltraum-Kulisse: weicher Orgelton mit langsamem Schimmern, nahtlos als Schleife.
+	var total := 8.0
+	var buf := _new_buffer(total)
+	var n := buf.size()
+	for i in n:
+		var t := float(i) / float(RATE)
+		var swell := 0.65 + 0.35 * sin(TAU_F * 0.25 * t)
+		var shimmer := 0.5 + 0.5 * sin(TAU_F * 0.125 * t + 1.3)
+		var low := 0.11 * sin(TAU_F * 64.0 * t) + 0.06 * sin(TAU_F * 96.0 * t) + 0.04 * sin(TAU_F * 128.0 * t)
+		var high := 0.016 * sin(TAU_F * 512.0 * t) * shimmer + 0.012 * sin(TAU_F * 768.0 * t + 0.7) * (1.0 - shimmer)
+		buf[i] = (low + high) * swell
+	return buf
 
 
 func _build_iron_loop() -> PackedFloat32Array:

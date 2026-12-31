@@ -61,6 +61,7 @@ func _run_all() -> void:
 	await _test_etappe2()
 	await _test_etappe3()
 	await _test_etappe4()
+	await _test_etappe5()
 	await _test_main_flow()
 
 	_finish_cleanup()
@@ -597,6 +598,298 @@ func _test_etappe4() -> void:
 	DirAccess.remove_absolute(abs_export)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(planet_export))
 	SaveManager.reset_progress()
+
+
+func _aim_pointer_at_biggest_wrinkle(world) -> bool:
+	var planet = world.planet
+	if planet == null:
+		return false
+	var best_i := -1
+	var best := 0.0
+	var remaining: PackedFloat32Array = planet.remaining
+	var weights: PackedFloat32Array = planet.weights
+	for i in remaining.size():
+		var v: float = remaining[i] * weights[i]
+		if v > best:
+			best = v
+			best_i = i
+	if best_i < 0:
+		return false
+	var d: Vector3 = planet.dirs[best_i]
+	world.cam_yaw = atan2(d.x, d.z)
+	world.cam_pitch = clampf(asin(clampf(d.y, -1.0, 1.0)), 0.06, 1.1)
+	world._update_camera(0.0, true)
+	var hit_r: float = planet.radius * planet.scale.x * (1.0 + planet.relief * 0.92 + 0.02)
+	var world_pt: Vector3 = planet.to_global(d * hit_r)
+	if world.camera.is_position_behind(world_pt):
+		return false
+	world.set_pointer(world.camera.unproject_position(world_pt))
+	return true
+
+
+func _simulate_full_playthrough(world, max_steps: int) -> Dictionary:
+	world.interactive = true
+	world.virtual_mouse_active = true
+	world.virtual_lmb = false
+	world.virtual_rmb = false
+	var safe: float = world._safe_temp()
+	var delta := 0.1
+	var steps := 0
+	for _i in max_steps:
+		if world.mode != "play" or world.planet.is_complete():
+			break
+		var aimed: bool = _aim_pointer_at_biggest_wrinkle(world)
+		var hot: bool = world.heat > safe * 0.9
+		world.virtual_lmb = aimed and not hot
+		world.virtual_rmb = aimed and hot
+		world._update_play_input(delta)
+		world._update_beginner_tips(delta)
+		steps += 1
+	world.virtual_lmb = false
+	world.virtual_rmb = false
+	world.virtual_mouse_active = false
+	return {"steps": steps, "complete": world.planet.is_complete(), "progress": world.planet.get_progress()}
+
+
+func _test_etappe5() -> void:
+	print("- Etappe 5: Einstellungen, Pause, Hilfe, Tipps, Audio, kompletter Durchlauf")
+	SaveManager.reset_progress()
+	Settings.set_large_text(false)
+	Settings.set_show_tips(true)
+	Settings.set_streamer_mode(false)
+	check(int(GameData.meta().get("etappe", 0)) >= 5, "Spielwerte stehen auf Etappe 5 oder höher")
+	var tut_cfg := GameData.tutorial_cfg()
+	check(float(tut_cfg.get("tip_dwell", 0.0)) > 0.0, "Tipp-Verweildauer ist konfiguriert")
+	var audio_cfg := GameData.audio_cfg()
+	check(audio_cfg.has("ambience_volume_db") and audio_cfg.has("music_paused_db"), "Klang-Regler für Kulisse und Pause sind konfiguriert")
+	var help_tips: Array = GameData.ui_cfg().get("help_tips", [])
+	check(help_tips.size() >= 4, "Hilfe-Tipps stehen in den Spielwerten", str(help_tips.size()))
+
+	# Einstellungen: gespeichert, geladen, Standard
+	Settings.large_text = true
+	Settings.save_settings()
+	Settings.large_text = false
+	Settings.load_settings()
+	check(Settings.large_text, "Große Schrift wird gespeichert und geladen")
+	Settings.set_show_tips(false)
+	Settings.load_settings()
+	check(not Settings.show_tips, "Einsteiger-Tipps werden gespeichert und geladen")
+	Settings.set_show_tips(true)
+	Settings.set_mouse_sensitivity(9.0)
+	check(absf(Settings.mouse_sensitivity - 2.2) < 0.001, "Maus-Empfindlichkeit ist gedeckelt")
+	Settings.set_mouse_sensitivity(1.0)
+	Settings.set_fullscreen(true)
+	Settings.set_fullscreen(false)
+	check(not Settings.fullscreen, "Vollbild lässt sich umschalten")
+	Settings.set_large_text(true)
+	Settings.reset_defaults()
+	check(not Settings.large_text and Settings.show_tips and Settings.screen_shake and absf(Settings.mouse_sensitivity - 1.0) < 0.001, "Einstellungen lassen sich auf Standard zurücksetzen")
+	Settings.load_settings()
+	check(not Settings.large_text and Settings.show_tips, "Zurückgesetzte Einstellungen sind gespeichert")
+
+	# Audio-Erzeugung
+	var needed := ["click", "select", "pop", "coin", "buy", "combo", "fanfare", "burn", "hiss", "wind", "cloud", "squeak", "stamp", "steam", "whoosh", "deny", "pause", "resume", "tip", "iron_loop", "music", "ambience"]
+	var missing: Array = []
+	for sound in needed:
+		if not AudioManager.has_sound(sound):
+			missing.append(sound)
+	check(missing.is_empty(), "Alle Klänge inklusive Pause, Tipp und Kulisse wurden erzeugt", str(missing))
+	var bad_stream := ""
+	for sound in needed:
+		var st: AudioStream = AudioManager.get_stream(sound)
+		if not (st is AudioStreamWAV) or (st as AudioStreamWAV).data.size() < 64:
+			bad_stream = sound
+			break
+	check(bad_stream == "", "Jeder Klang hat gültige WAV-Daten", bad_stream)
+	var amb: AudioStreamWAV = AudioManager.get_stream("ambience") as AudioStreamWAV
+	check(amb != null and amb.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Weltraum-Kulisse läuft als Schleife")
+	var mus: AudioStreamWAV = AudioManager.get_stream("music") as AudioStreamWAV
+	check(mus != null and mus.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Musik läuft als Schleife")
+	var tip_snd: AudioStreamWAV = AudioManager.get_stream("tip") as AudioStreamWAV
+	check(tip_snd != null and tip_snd.loop_mode == AudioStreamWAV.LOOP_DISABLED, "Tipp-Klang ist ein Einzelton")
+	for sound in ["pause", "resume", "tip"]:
+		AudioManager.play_sfx(sound)
+	AudioManager.play_music()
+	check(AudioManager.is_music_playing() and AudioManager.is_ambience_playing(), "Musik und Kulisse spielen")
+	var music_db_before := float(audio_cfg.get("music_volume_db", -7.0))
+	AudioManager.set_duck(true)
+	check(AudioManager.is_ducked() and absf(AudioManager._music.volume_db - (music_db_before + float(audio_cfg.get("music_paused_db", -12.0)))) < 0.01, "Pause dämpft die Musik")
+	AudioManager.set_duck(false)
+	check(not AudioManager.is_ducked() and absf(AudioManager._music.volume_db - music_db_before) < 0.01, "Weiter hebt die Dämpfung auf")
+	AudioManager.stop_music()
+	check(not AudioManager.is_music_playing() and not AudioManager.is_ambience_playing(), "Musik und Kulisse lassen sich stoppen")
+	AudioManager.play_music()
+	check(AudioManager.is_music_playing() and AudioManager.is_ambience_playing(), "Musik und Kulisse starten wieder")
+
+	var scene: PackedScene = load(MAIN_SCENE)
+	var main: Node = scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(main.app_state == "menu", "Spiel startet im Menü")
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var world = main.world
+
+	# Einsteiger-Tipps
+	var dwell_orig := float(world.cfg_tutorial.get("tip_dwell", 8.0))
+	var wind_orig := float(world.cfg_tutorial.get("tip_wind_progress", 0.18))
+	var cam_orig := float(world.cfg_tutorial.get("tip_camera_progress", 0.34))
+	world.cfg_tutorial["tip_dwell"] = 0.5
+	world.cfg_tutorial["tip_wind_progress"] = 0.0
+	world.cfg_tutorial["tip_camera_progress"] = 0.0
+	var snap: Dictionary = world.get_hud_snapshot()
+	check(str(snap.get("tutorial_step", "")) == "iron" and bool(snap.get("tutorial_visible", false)), "Erster Tipp zeigt das Bügeln")
+	world._first_iron_done = true
+	world._update_beginner_tips(0.1)
+	snap = world.get_hud_snapshot()
+	check(str(snap.get("tutorial_step", "")) == "heat", "Nach dem ersten Zug kommt der Temperatur-Tipp", str(snap.get("tutorial_step", "")))
+	world._update_beginner_tips(0.6)
+	check(world._current_tutorial_step() == "wind", "Danach folgt der Dampfwolken-Tipp", world._current_tutorial_step())
+	world._update_beginner_tips(0.6)
+	check(world._current_tutorial_step() == "camera", "Danach folgt der Kamera-Tipp", world._current_tutorial_step())
+	world._update_beginner_tips(0.6)
+	check(bool(SaveManager.data.get("tutorial_done", false)), "Nach allen Tipps wird der Abschluss gespeichert")
+	snap = world.get_hud_snapshot()
+	check(not bool(snap.get("tutorial_visible", true)) and str(snap.get("tutorial_step", "x")) == "", "Tipps verschwinden nach dem Abschluss")
+	var feed5: Array = main.hud.get_feed_texts()
+	check(feed5.size() >= 1 and str(feed5[0]).contains("Tipps komplett"), "Abschluss der Tipps erscheint als Moment", str(feed5[0]) if feed5.size() > 0 else "leer")
+	SaveManager.reset_progress()
+	Settings.set_show_tips(false)
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	snap = main.world.get_hud_snapshot()
+	check(not bool(snap.get("tutorial_visible", true)) and str(snap.get("tutorial_step", "x")) == "", "Einsteiger-Tipps lassen sich in den Einstellungen abschalten")
+	Settings.set_show_tips(true)
+	main.world._update_beginner_tips(0.1)
+	check(bool(main.world.get_hud_snapshot().get("tutorial_visible", false)), "Eingeschaltete Tipps erscheinen wieder")
+	main.world.cfg_tutorial["tip_dwell"] = dwell_orig
+	main.world.cfg_tutorial["tip_wind_progress"] = wind_orig
+	main.world.cfg_tutorial["tip_camera_progress"] = cam_orig
+	world = main.world
+
+	# Pause mit Tipp, Hilfe, Werkstatt-Rückkehr
+	main.open_pause()
+	await get_tree().process_frame
+	check(main.active_modal == "pause" and world.paused, "Pause öffnet und hält die Welt an")
+	check(AudioManager.is_ducked(), "Pause dämpft die Musik")
+	var tip_a: String = main._pause_tip_label.text if main._pause_tip_label != null else ""
+	check(tip_a != "" and (GameData.loading_tips() as Array).has(tip_a), "Pause zeigt einen Einsteiger-Tipp", tip_a)
+	main._resume_from_pause()
+	await get_tree().process_frame
+	check(main.active_modal == "" and not world.paused and not AudioManager.is_ducked(), "Weiter setzt Spiel und Musik fort")
+	main.open_pause()
+	await get_tree().process_frame
+	var tip_b: String = main._pause_tip_label.text if main._pause_tip_label != null else ""
+	check(tip_b != "" and tip_b != tip_a, "Der Pausen-Tipp wechselt", tip_b)
+	main.open_help()
+	await get_tree().process_frame
+	check(main.active_modal == "help" and world.paused and AudioManager.is_ducked(), "Hilfe aus der Pause hält das Spiel an")
+	var expected_controls := 0
+	for entry in GameData.ui_cfg().get("controls", []):
+		if typeof(entry) == TYPE_ARRAY and (entry as Array).size() >= 2 and ((entry as Array).size() < 3 or int(entry[2]) <= int(GameData.meta().get("etappe", 1))):
+			expected_controls += 1
+	check(main._help_panel != null and int(main._help_panel.get_meta("help_controls", -1)) == expected_controls, "Hilfe zeigt alle Steuerungen", str(main._help_panel.get_meta("help_controls", -1)) if main._help_panel != null else "null")
+	check(main._help_panel != null and int(main._help_panel.get_meta("help_tips", -1)) == help_tips.size(), "Hilfe zeigt alle Tipps")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "pause" and world.paused, "Hilfe schließt zurück zur Pause")
+	main.open_workshop()
+	await get_tree().process_frame
+	check(main.active_modal == "workshop" and world.paused, "Werkstatt aus der Pause hält die Welt weiter an")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "pause" and main.app_state == "playing" and world.paused, "Werkstatt schließt zurück zur Pause")
+	main._resume_from_pause()
+	await get_tree().process_frame
+	check(main.active_modal == "" and not world.paused, "Nach der Pause läuft es weiter")
+	var f1 := InputEventKey.new()
+	f1.keycode = KEY_F1
+	f1.pressed = true
+	main._unhandled_input(f1)
+	await get_tree().process_frame
+	check(main.active_modal == "help" and world.paused, "F1 öffnet die Hilfe mitten im Spiel")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "pause", "F1-Hilfe schließt zurück zur Pause")
+	main.open_settings(true)
+	await get_tree().process_frame
+	check(main.active_modal == "settings" and world.paused and main._reset_button != null, "Einstellungen aus der Pause halten das Spiel an")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "pause" and world.paused, "Einstellungen schließen zurück zur Pause")
+	main._resume_from_pause()
+	await get_tree().process_frame
+
+	# Große Schrift
+	var title_l: Label = main.hud._planet_title
+	var base_fs := int(title_l.get_meta("base_fs", 0))
+	var normal_fs := title_l.get_theme_font_size("font_size")
+	Settings.set_large_text(true)
+	check(base_fs > 0 and title_l.get_theme_font_size("font_size") == UiKit.scaled_font_size(base_fs, true) and title_l.get_theme_font_size("font_size") > normal_fs, "Große Schrift vergrößert die HUD-Texte")
+	Settings.set_large_text(false)
+	check(title_l.get_theme_font_size("font_size") == normal_fs, "Normale Schrift stellt die HUD-Texte zurück")
+
+	# Spielstand zurücksetzen mit Sicherheitsabfrage
+	main.show_main_menu()
+	await get_tree().process_frame
+	SaveManager.reset_progress()
+	SaveManager.add_buttons(500)
+	SaveManager.complete_planet("baumwollball", {"elapsed_time": 30.0}, {"total": 200, "stars": 3})
+	SaveManager.buy_upgrade(1)
+	check(SaveManager.has_progress() and SaveManager.get_tier() == 1 and SaveManager.is_unlocked("seidenmond"), "Testfortschritt angelegt")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.open_settings(false)
+	await get_tree().process_frame
+	main.press_reset_progress()
+	check(main._reset_armed and SaveManager.has_progress(), "Erster Klick fragt nur nach")
+	check(main._reset_button != null and main._reset_button.text.contains("WIRKLICH"), "Warnung erscheint auf der Schaltfläche", main._reset_button.text if main._reset_button != null else "null")
+	main.press_reset_progress()
+	await get_tree().process_frame
+	check(not SaveManager.has_progress() and SaveManager.get_buttons() == 0 and SaveManager.get_tier() == 0, "Zweiter Klick löscht den Spielstand")
+	check(SaveManager.is_unlocked("baumwollball") and not SaveManager.is_unlocked("seidenmond"), "Nur der erste Planet bleibt frei")
+	check(main.app_state == "menu" and main.active_modal == "settings", "Nach dem Zurücksetzen im Menü bleiben die Einstellungen offen")
+	check(main._reset_button != null and main._reset_button.text == "SPIELSTAND ZURÜCKSETZEN", "Zurücksetzen-Schaltfläche ist wieder entschärft")
+	var saved_after: Variant = JSON.parse_string(FileAccess.get_file_as_string(SaveManager.SAVE_PATH))
+	check(typeof(saved_after) == TYPE_DICTIONARY and int((saved_after as Dictionary).get("buttons", -1)) == 0 and ((saved_after as Dictionary).get("completed", {}) as Dictionary).is_empty(), "Zurückgesetzter Spielstand steht in der Datei")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.app_state == "menu" and main.active_modal == "", "Einstellungen schließen im Menü")
+	SaveManager.add_buttons(50)
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	main.open_pause()
+	await get_tree().process_frame
+	main.open_settings(true)
+	await get_tree().process_frame
+	main.press_reset_progress()
+	main.press_reset_progress()
+	await get_tree().process_frame
+	check(main.app_state == "menu" and main.active_modal == "" and not SaveManager.has_progress(), "Zurücksetzen aus der Pause führt ins Hauptmenü")
+
+	# Kompletter Durchlauf: virtuelles Bügeln bis 100 %, Abschluss und Zeugnis
+	SaveManager.reset_progress()
+	Settings.set_show_tips(true)
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	var run_world = main.world
+	run_world.cfg_c["finish_hold_time"] = 0.3
+	var run: Dictionary = _simulate_full_playthrough(run_world, 2400)
+	check(bool(run.get("complete", false)), "Virtuelles Bügeln bringt den Planeten auf 100 %", str(run))
+	check(int(run_world.stats.get("brands_created", -1)) == 0, "Durchlauf blieb ohne Brandflecken", str(run_world.stats.get("brands_created", -1)))
+	check(bool(SaveManager.data.get("tutorial_done", false)), "Einsteiger-Tipps laufen im Durchlauf komplett durch")
+	await get_tree().create_timer(1.0).timeout
+	check(main.app_state == "result" and main.active_modal == "result", "Durchlauf endet im Bügel-Zeugnis", "state=%s mode=%s" % [main.app_state, run_world.mode])
+	check(not main._last_summary.is_empty() and int(main._last_summary.get("stars", 0)) >= 1, "Zeugnis hat Sterne")
+	check(SaveManager.is_completed("baumwollball") and SaveManager.get_buttons() > 0, "Durchlauf zahlt Knöpfe aus und wird gespeichert")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.queue_free()
+	await get_tree().process_frame
+	SaveManager.reset_progress()
+	Settings.reset_defaults()
 
 
 func _test_main_flow() -> void:

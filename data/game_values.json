@@ -2,9 +2,9 @@
   "meta": {
     "title": "Bügel die Welt",
     "subtitle": "Ein Planet. Viele Falten. Zu wenig Geduld.",
-    "version": "0.4.0",
-    "etappe": 4,
-    "stage_name": "Streamer-Show und Bügel-Zeugnis"
+    "version": "0.5.0",
+    "etappe": 5,
+    "stage_name": "Bedienung, Einstellungen, Feinschliff"
   },
   "constants": {
     "complete_threshold": 0.92,
@@ -474,6 +474,9 @@
     "milestone_50": 0.5,
     "milestone_75": 0.75,
     "almost_done": 0.9,
+    "tip_dwell": 8.0,
+    "tip_wind_progress": 0.18,
+    "tip_camera_progress": 0.34,
     "steps": [
       {
         "key": "iron",
@@ -524,7 +527,10 @@
   "audio": {
     "music_volume_db": -7.0,
     "sfx_volume_db": -2.0,
-    "iron_loop_volume_db": -15.0
+    "iron_loop_volume_db": -15.0,
+    "ambience_volume_db": -17.0,
+    "music_paused_db": -12.0,
+    "ambience_paused_db": -8.0
   },
   "coop": {
     "max_players": 4,
@@ -554,6 +560,28 @@
       "2": "Glattmacher",
       "1": "Knautsch-Club"
     },
+    "help_tips": [
+      {
+        "title": "FALTEN SIND BERGE",
+        "text": "Halte die linke Maustaste gedrückt und fahre über die Falten. Der Fortschritt oben zeigt, wie glatt der Planet schon ist. Ab 92 % beginnt der Feinschliff."
+      },
+      {
+        "title": "HEISSE SACHE",
+        "text": "Die Temperatur steigt beim Bügeln. Rechtsklick gibt einen Dampfstoß – er kühlt, putzt Brandflecken und lässt Dampfwolken platzen."
+      },
+      {
+        "title": "DAMPFWOLKEN & WIND",
+        "text": "Dampfwolken fliegen den Planeten an, lassen ihn einlaufen und drücken neue Falten hinein. Die Leertaste pustet sie mit einer Windböe weg."
+      },
+      {
+        "title": "STOFFKUNDE",
+        "text": "Seide brennt leicht. Jeans ist zäh. Leinen hat die hartnäckigsten Falten. Jeder Stoff will anders gebügelt werden."
+      },
+      {
+        "title": "WERKSTATT & STREAMER",
+        "text": "Mit B öffnest du die Werkstatt und kaufst größere Eisen, Bügelroboter und die Orbitflotte. Mit Tab schaltest du die aufgeräumte Streamer-Ansicht ein. Mit F1 hilfst du dir jederzeit selbst."
+      }
+    ],
     "loading_tips": [
       "Rechtsklick ist der Dampfstoß: Er kühlt das Eisen und putzt Brandflecken weg.",
       "Dampfwolken lassen den Planeten einlaufen. Die Leertaste pustet sie weg.",
@@ -564,6 +592,7 @@
     ],
     "moments": {
       "tutorial_start": "Los geht's! Halte die linke Maustaste und bügle die Falten platt.",
+      "tutorial_all_done": "Tipps komplett! Du weißt jetzt alles – viel Spaß beim Bügeln.",
       "first_iron": "Der erste Berg wackelt! Weiter so.",
       "hot_warning": "ZU HEISS! Rechtsklick gibt einen kühlenden Dampfstoß.",
       "brand_new": "BRANDFLECK! Das war etwas zu viel Liebe.",
@@ -616,6 +645,7 @@
       ["Mausrad", "Zoom", 1],
       ["B", "Werkstatt öffnen", 2],
       ["Tab", "Streamer-Ansicht", 1],
+      ["F1", "Hilfe & Steuerung", 5],
       ["Esc", "Pause / Menü", 1]
     ]
   }

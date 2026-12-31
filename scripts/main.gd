@@ -10,6 +10,10 @@ extends Node
 var app_state := "menu"
 var active_modal := ""
 var _settings_return_to_pause := false
+var _help_from_pause := false
+var _workshop_from_pause := false
+var _reset_armed := false
+var _tip_index := 0
 
 var ui_root: Control
 var hud
@@ -21,6 +25,9 @@ var _last_frames_data: Dictionary = {}
 var _certificate_card: Control
 var _certificate_status: Label
 var _last_export_result: Dictionary = {}
+var _pause_tip_label: Label
+var _help_panel: PanelContainer
+var _reset_button: Button
 
 
 func _ready() -> void:
@@ -86,6 +93,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_escape()
 				get_viewport().set_input_as_handled()
 				return
+			if key_event.keycode == KEY_F1 and app_state == "playing" and (active_modal == "" or active_modal == "pause"):
+				open_help()
+				get_viewport().set_input_as_handled()
+				return
 			if key_event.keycode == KEY_TAB and app_state == "playing" and active_modal == "":
 				_toggle_streamer()
 				get_viewport().set_input_as_handled()
@@ -123,18 +134,24 @@ func _toggle_streamer() -> void:
 
 
 func _on_settings_changed() -> void:
+	_apply_text_scale()
 	if app_state == "playing":
 		hud.update_snapshot(world.get_hud_snapshot())
+
+
+func _apply_text_scale() -> void:
+	if ui_root != null:
+		UiKit.apply_text_scale(ui_root, Settings.large_text)
 
 
 func _sync_world_state() -> void:
 	var modal_blocks := active_modal != ""
 	world.set_interactive(app_state == "playing" and not modal_blocks)
+	var should_pause := false
 	if app_state == "playing":
-		var should_pause := active_modal == "pause" or (active_modal == "settings" and _settings_return_to_pause)
-		world.set_paused(should_pause)
-	else:
-		world.set_paused(false)
+		should_pause = active_modal == "pause" or active_modal == "help" or (active_modal == "settings" and _settings_return_to_pause) or (active_modal == "workshop" and _workshop_from_pause)
+	world.set_paused(should_pause)
+	AudioManager.set_duck(app_state == "playing" and should_pause)
 
 
 # ---------------------------------------------------------------------------
@@ -145,12 +162,16 @@ func show_main_menu() -> void:
 	app_state = "menu"
 	active_modal = ""
 	_settings_return_to_pause = false
+	_help_from_pause = false
+	_workshop_from_pause = false
+	_reset_armed = false
 	_clear_overlay()
 	hud.visible = false
 	menu_root.visible = true
 	world.show_attract(SaveManager.get_last_planet())
 	_sync_world_state()
 	_build_menu()
+	_apply_text_scale()
 	AudioManager.play_music()
 
 
@@ -273,6 +294,9 @@ func start_planet(planet_id: String) -> void:
 	_clear_overlay()
 	active_modal = ""
 	_settings_return_to_pause = false
+	_help_from_pause = false
+	_workshop_from_pause = false
+	_reset_armed = false
 	menu_root.visible = false
 	hud.reset_for_level()
 	hud.visible = true
@@ -280,6 +304,7 @@ func start_planet(planet_id: String) -> void:
 	world.start_level(def)
 	get_viewport().gui_release_focus()
 	_sync_world_state()
+	_apply_text_scale()
 	hud.update_snapshot(world.get_hud_snapshot())
 	hud.show_moment(GameData.moment("tutorial_start", "Los geht's! Halte die linke Maustaste und bügle die Falten platt."), "tutorial_start")
 
@@ -327,6 +352,9 @@ func _clear_overlay() -> void:
 		UiKit.clear_children(overlay_root)
 	_certificate_card = null
 	_certificate_status = null
+	_pause_tip_label = null
+	_help_panel = null
+	_reset_button = null
 
 
 func _begin_overlay(alpha: float = 0.78) -> CenterContainer:
@@ -343,15 +371,23 @@ func _begin_overlay(alpha: float = 0.78) -> CenterContainer:
 func close_modal() -> void:
 	if active_modal == "result":
 		return
-	if active_modal == "settings" and _settings_return_to_pause:
+	var was_modal := active_modal
+	active_modal = ""
+	_clear_overlay()
+	if was_modal == "settings" and _settings_return_to_pause:
 		_settings_return_to_pause = false
 		open_pause()
 		return
-	var was_workshop := active_modal == "workshop"
-	_clear_overlay()
-	active_modal = ""
+	if was_modal == "help" and _help_from_pause:
+		_help_from_pause = false
+		open_pause()
+		return
+	if was_modal == "workshop" and _workshop_from_pause:
+		_workshop_from_pause = false
+		open_pause()
+		return
 	_sync_world_state()
-	if was_workshop and app_state == "result" and not _last_summary.is_empty():
+	if was_modal == "workshop" and app_state == "result" and not _last_summary.is_empty():
 		active_modal = "result"
 		_show_result_overlay(_last_summary)
 		return
@@ -370,15 +406,21 @@ func open_planets() -> void:
 	_sync_world_state()
 	var center := _begin_overlay(0.84)
 	MenuScreens.build_planet_select(center, self)
+	_apply_text_scale()
 
 
 func open_workshop(selected_tier: int = -1) -> void:
 	if app_state != "menu" and app_state != "playing" and app_state != "result":
 		return
+	if active_modal == "pause":
+		_workshop_from_pause = true
+	elif active_modal != "workshop":
+		_workshop_from_pause = false
 	active_modal = "workshop"
 	_sync_world_state()
 	var center := _begin_overlay(0.84)
 	MenuScreens.build_workshop(center, self, selected_tier)
+	_apply_text_scale()
 
 
 func buy_workshop_tier(tier: int) -> bool:
@@ -398,40 +440,67 @@ func open_pause() -> void:
 	if app_state != "playing":
 		return
 	active_modal = "pause"
+	_reset_armed = false
 	_sync_world_state()
+	AudioManager.play_sfx("pause")
 	var center := _begin_overlay(0.72)
 	var panel := UiKit.make_panel("panel")
-	panel.custom_minimum_size = Vector2(520, 0)
+	panel.custom_minimum_size = Vector2(580, 0)
 	center.add_child(panel)
-	var v := UiKit.make_vbox(12)
+	var v := UiKit.make_vbox(9)
 	panel.add_child(v)
-	v.add_child(UiKit.make_label("PAUSE", 15, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UiKit.make_title("PAUSE", 74, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, 10))
+	v.add_child(UiKit.make_label("PAUSE", 14, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UiKit.make_title("PAUSE", 62, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, 9))
 	var planet_name := str(GameData.get_planet(world.planet_id).get("name", ""))
-	v.add_child(UiKit.make_label("„%s“ wartet. Die Falten bleiben, wo sie sind." % planet_name, 18, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_CENTER, true))
-	v.add_child(UiKit.make_spacer(0, 4))
-	var resume_btn := UiKit.make_button("WEITERBÜGELN", "primary", Vector2(420, 54), 23)
+	v.add_child(UiKit.make_label("„%s“ wartet. Die Falten bleiben, wo sie sind." % planet_name, 17, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_CENTER, true))
+
+	var tips: Array = GameData.loading_tips()
+	var tip_text := ""
+	if not tips.is_empty():
+		tip_text = str(tips[_tip_index % tips.size()])
+		_tip_index += 1
+	var tip_panel := PanelContainer.new()
+	tip_panel.name = "PauseTipp"
+	tip_panel.add_theme_stylebox_override("panel", UiKit.style_box(Color(0.06, 0.1, 0.24, 0.92), 14, Color(0.55, 0.67, 0.98, 0.3), 1, 14, 8, 0, 0))
+	v.add_child(tip_panel)
+	var tip_col := UiKit.make_vbox(2)
+	tip_panel.add_child(tip_col)
+	tip_col.add_child(UiKit.make_label("TIPP", 12, UiKit.SKY, "body"))
+	_pause_tip_label = UiKit.make_label(tip_text, 14, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_LEFT, true)
+	tip_panel.set_meta("pause_tip_label", _pause_tip_label)
+	tip_col.add_child(_pause_tip_label)
+
+	var resume_btn := UiKit.make_button("WEITERBÜGELN", "primary", Vector2(480, 50), 22)
 	resume_btn.pressed.connect(_resume_from_pause)
 	v.add_child(resume_btn)
-	var workshop_btn := UiKit.make_button("WERKSTATT  ·  %s KNÖPFE" % UiKit.format_number(SaveManager.get_buttons()), "yellow", Vector2(420, 48), 19)
+	var workshop_btn := UiKit.make_button("WERKSTATT  ·  %s KNÖPFE" % UiKit.format_number(SaveManager.get_buttons()), "yellow", Vector2(480, 44), 18)
 	workshop_btn.pressed.connect(func() -> void: open_workshop())
 	v.add_child(workshop_btn)
-	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(420, 46), 19)
+	var help_btn := UiKit.make_button("HILFE & STEUERUNG", "secondary", Vector2(480, 44), 18)
+	help_btn.pressed.connect(open_help)
+	v.add_child(help_btn)
+	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(480, 44), 18)
 	settings_btn.pressed.connect(func() -> void: open_settings(true))
 	v.add_child(settings_btn)
-	var restart_btn := UiKit.make_button("NOCHMAL VON VORN", "secondary", Vector2(420, 46), 19)
+	var restart_btn := UiKit.make_button("NOCHMAL VON VORN", "secondary", Vector2(480, 44), 18)
 	restart_btn.pressed.connect(func() -> void: start_planet(str(world.planet_id)))
 	v.add_child(restart_btn)
-	var menu_btn := UiKit.make_button("ZUM HAUPTMENÜ", "ghost", Vector2(420, 40), 17)
+	var menu_btn := UiKit.make_button("ZUM HAUPTMENÜ", "ghost", Vector2(480, 38), 16)
 	menu_btn.pressed.connect(show_main_menu)
 	v.add_child(menu_btn)
+	_apply_text_scale()
 	resume_btn.call_deferred("grab_focus")
 
 
 func _resume_from_pause() -> void:
 	_clear_overlay()
 	active_modal = ""
+	_settings_return_to_pause = false
+	_help_from_pause = false
+	_workshop_from_pause = false
+	_reset_armed = false
 	_sync_world_state()
+	AudioManager.play_sfx("resume")
 	get_viewport().gui_release_focus()
 
 
@@ -510,6 +579,8 @@ func open_settings(return_to_pause: bool = false) -> void:
 	if app_state == "menu" or app_state == "playing":
 		_settings_return_to_pause = return_to_pause and app_state == "playing"
 		active_modal = "settings"
+		_reset_armed = false
+		_reset_button = null
 		_sync_world_state()
 	else:
 		return
@@ -557,21 +628,74 @@ func open_settings(return_to_pause: bool = false) -> void:
 	grid.add_child(_make_toggle_cell("Streamer-Ansicht", func() -> bool: return Settings.streamer_mode, func(val: bool) -> void: Settings.set_streamer_mode(val)))
 	grid.add_child(_make_toggle_cell("Bildschirm-Wackeln", func() -> bool: return Settings.screen_shake, func(val: bool) -> void: Settings.set_screen_shake(val)))
 	grid.add_child(_make_toggle_cell("Einsteiger-Tipps", func() -> bool: return Settings.show_tips, func(val: bool) -> void: Settings.set_show_tips(val)))
+	grid.add_child(_make_toggle_cell("Große Schrift", func() -> bool: return Settings.large_text, func(val: bool) -> void: Settings.set_large_text(val)))
+
+	v.add_child(_section_label("SPIELSTAND"))
+	var reset_row := UiKit.make_hbox(10)
+	v.add_child(reset_row)
+	var reset_hint := UiKit.make_label("Löscht Knöpfe, Upgrades, Planeten-Freischaltungen und Rekorde. Die Einstellungen bleiben.", 13, UiKit.MUTED, "body")
+	reset_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_row.add_child(reset_hint)
+	_reset_button = UiKit.make_button("SPIELSTAND ZURÜCKSETZEN", "ghost", Vector2(300, 42), 15)
+	_reset_button.pressed.connect(press_reset_progress)
+	reset_row.add_child(_reset_button)
 
 	v.add_child(UiKit.make_spacer(0, 2))
 	var foot := UiKit.make_hbox(10)
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(foot)
-	var reset_btn := UiKit.make_button("ZURÜCKSETZEN", "ghost", Vector2(190, 48), 17)
-	reset_btn.pressed.connect(func() -> void:
+	var defaults_btn := UiKit.make_button("EINSTELLUNGEN ZURÜCKSETZEN", "ghost", Vector2(270, 48), 16)
+	defaults_btn.pressed.connect(func() -> void:
 		Settings.reset_defaults()
 		open_settings(_settings_return_to_pause)
 	)
-	foot.add_child(reset_btn)
+	foot.add_child(defaults_btn)
 	var done_btn := UiKit.make_button("FERTIG", "primary", Vector2(200, 50), 22)
 	done_btn.pressed.connect(close_modal)
 	foot.add_child(done_btn)
+	_apply_text_scale()
 	done_btn.call_deferred("grab_focus")
+
+
+func _style_reset_armed(btn: Button, armed: bool) -> void:
+	if not armed:
+		btn.add_theme_stylebox_override("normal", UiKit.style_box(Color(1, 1, 1, 0.04), 14, Color(1, 1, 1, 0.12), 1, 14, 8, 0, 0))
+		btn.add_theme_stylebox_override("hover", UiKit.style_box(Color(1, 1, 1, 0.12), 14, Color(1, 1, 1, 0.12), 1, 14, 8, 0, 0))
+		btn.add_theme_stylebox_override("pressed", UiKit.style_box(Color(1, 1, 1, 0.02), 14, Color(1, 1, 1, 0.12), 1, 14, 8, 0, 0))
+		btn.add_theme_color_override("font_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_hover_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_pressed_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_focus_color", UiKit.CREAM)
+	else:
+		btn.add_theme_stylebox_override("normal", UiKit.style_box(Color(0.5, 0.12, 0.16, 0.96), 14, Color(1, 0.6, 0.62, 0.8), 2, 14, 8, 0, 0))
+		btn.add_theme_stylebox_override("hover", UiKit.style_box(Color(0.62, 0.16, 0.2, 0.98), 14, Color(1, 0.66, 0.68, 0.9), 2, 14, 8, 0, 0))
+		btn.add_theme_stylebox_override("pressed", UiKit.style_box(Color(0.4, 0.08, 0.1, 0.98), 14, Color(1, 0.6, 0.62, 0.8), 2, 14, 8, 0, 0))
+		btn.add_theme_color_override("font_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_hover_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_pressed_color", UiKit.CREAM)
+		btn.add_theme_color_override("font_focus_color", UiKit.CREAM)
+
+
+func press_reset_progress() -> void:
+	if active_modal != "settings":
+		return
+	if not _reset_armed:
+		_reset_armed = true
+		if _reset_button != null and is_instance_valid(_reset_button):
+			_reset_button.text = "WIRKLICH? ALLES GEHT VERLOREN"
+			_style_reset_armed(_reset_button, true)
+		AudioManager.play_sfx("deny")
+		return
+	_reset_armed = false
+	SaveManager.reset_progress()
+	_last_summary = {}
+	_last_frames_data = {}
+	_last_export_result = {}
+	AudioManager.play_sfx("deny", 0.85)
+	if app_state == "playing":
+		show_main_menu()
+	else:
+		open_settings(_settings_return_to_pause)
 
 
 # ---------------------------------------------------------------------------
@@ -579,48 +703,84 @@ func open_settings(return_to_pause: bool = false) -> void:
 # ---------------------------------------------------------------------------
 
 func open_help() -> void:
-	if app_state != "menu":
+	if app_state != "menu" and app_state != "playing":
 		return
+	_help_from_pause = app_state == "playing"
 	active_modal = "help"
 	_sync_world_state()
 	var center := _begin_overlay(0.8)
 	var panel := UiKit.make_panel("panel")
-	panel.custom_minimum_size = Vector2(760, 0)
+	panel.custom_minimum_size = Vector2(1000, 0)
 	center.add_child(panel)
-	var v := UiKit.make_vbox(9)
+	_help_panel = panel
+	var v := UiKit.make_vbox(8)
 	panel.add_child(v)
-	v.add_child(UiKit.make_title("SO GEHT'S", 48, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, 8))
-	v.add_child(UiKit.make_label("Ein Planet aus Stoff. Falten sind Berge. Dein Eisen macht sie platt – hoffentlich ohne Brandflecken.", 17, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_LEFT, true))
-	v.add_child(UiKit.make_divider(Color(1, 1, 1, 0.12), 1))
 
+	var head := UiKit.make_hbox(10)
+	v.add_child(head)
+	var titles := UiKit.make_vbox(0)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(titles)
+	titles.add_child(UiKit.make_title("SO GEHT'S", 46, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, 8))
+	titles.add_child(UiKit.make_label("Ein Planet aus Stoff. Falten sind Berge. Dein Eisen macht sie platt – hoffentlich ohne Brandflecken.", 16, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_LEFT, true))
+	var close_x := UiKit.make_button("X", "ghost", Vector2(46, 46), 20)
+	close_x.pressed.connect(close_modal)
+	head.add_child(close_x)
+
+	v.add_child(UiKit.make_divider(Color(1, 1, 1, 0.12), 1))
+	var body := UiKit.make_hbox(22)
+	v.add_child(body)
+
+	# Linke Spalte: Steuerung aus den Spielwerten
+	var left := UiKit.make_vbox(5)
+	left.custom_minimum_size = Vector2(452, 0)
+	body.add_child(left)
+	left.add_child(UiKit.make_label("STEUERUNG", 13, UiKit.SKY, "body"))
 	var controls: Array = GameData.ui_cfg().get("controls", [])
 	var stage_no := int(GameData.meta().get("etappe", 1))
+	var control_count := 0
 	for entry in controls:
 		if typeof(entry) != TYPE_ARRAY or (entry as Array).size() < 2:
 			continue
 		if (entry as Array).size() >= 3 and int(entry[2]) > stage_no:
 			continue
-		var row := UiKit.make_hbox(12)
-		v.add_child(row)
-		var key_chip := UiKit.make_chip(str(entry[0]), Color(0.13, 0.2, 0.43, 0.96), UiKit.YELLOW, 15)
-		key_chip.custom_minimum_size = Vector2(270, 0)
+		var row := UiKit.make_hbox(10)
+		left.add_child(row)
+		var key_chip := UiKit.make_chip(str(entry[0]), Color(0.13, 0.2, 0.43, 0.96), UiKit.YELLOW, 14)
+		key_chip.custom_minimum_size = Vector2(232, 0)
 		row.add_child(key_chip)
-		var action := UiKit.make_label(str(entry[1]), 16, UiKit.CREAM, "body")
+		var action := UiKit.make_label(str(entry[1]), 15, UiKit.CREAM, "body")
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(action)
+		control_count += 1
+
+	# Rechte Spalte: Tipps aus den Spielwerten
+	var right := UiKit.make_vbox(8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(right)
+	right.add_child(UiKit.make_label("TIPPS FÜRS BÜGELN", 13, UiKit.SKY, "body"))
+	var tips: Array = GameData.ui_cfg().get("help_tips", [])
+	var tip_count := 0
+	for tip in tips:
+		if typeof(tip) != TYPE_DICTIONARY:
+			continue
+		var tip_box := UiKit.make_vbox(1)
+		right.add_child(tip_box)
+		tip_box.add_child(UiKit.make_label(str((tip as Dictionary).get("title", "")), 15, UiKit.YELLOW, "body"))
+		var tip_text := UiKit.make_label(str((tip as Dictionary).get("text", "")), 13, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_LEFT, true)
+		tip_box.add_child(tip_text)
+		tip_count += 1
+	panel.set_meta("help_controls", control_count)
+	panel.set_meta("help_tips", tip_count)
 
 	v.add_child(UiKit.make_divider(Color(1, 1, 1, 0.12), 1))
-	var tip1 := UiKit.make_label("HEISSE SACHE: Die Temperatur steigt beim Bügeln. Rechtsklick gibt einen Dampfstoß – er kühlt, putzt Brandflecken und lässt Dampfwolken platzen.", 15, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_LEFT, true)
-	v.add_child(tip1)
-	var tip2 := UiKit.make_label("STOFFKUNDE: Seide brennt leicht. Jeans ist zäh. Leinen hat die hartnäckigsten Falten. Jeder Stoff will anders gebügelt werden.", 15, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_LEFT, true)
-	v.add_child(tip2)
-
 	var foot := UiKit.make_hbox(10)
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(foot)
-	var ok_btn := UiKit.make_button("ALLES KLAR", "primary", Vector2(210, 50), 22)
+	var ok_btn := UiKit.make_button("ZURÜCK ZUR PAUSE" if _help_from_pause else "ALLES KLAR", "primary", Vector2(240, 46), 20)
 	ok_btn.pressed.connect(close_modal)
 	foot.add_child(ok_btn)
+	_apply_text_scale()
 	ok_btn.call_deferred("grab_focus")
 
 
@@ -642,6 +802,7 @@ func _show_result_overlay(summary: Dictionary) -> void:
 		"on_export": func() -> void: _on_export_pressed()
 	})
 	center.add_child(_certificate_card)
+	_apply_text_scale()
 	var status_variant: Variant = _certificate_card.get_meta("status_label", null)
 	_certificate_status = status_variant as Label
 	var again_variant: Variant = _certificate_card.get_meta("again_button", null)

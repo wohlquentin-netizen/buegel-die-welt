@@ -44,11 +44,11 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] Tests: Zeitraffer-Fallback, Ergebnisberechnung, Karte, Streamer-Umschaltung
 
 ### Etappe 5 – Bedienung, Einstellungen, Feinschliff
-- [ ] Pause-Menü, Hilfe-/Steuerungsseite, Einsteiger-Tipps
-- [ ] Einstellungen vollständig: Lautstärken, Maus, Vollbild, Streamer, Tipps, Wackeln; Spielstand zurücksetzen
-- [ ] Soundkulisse (prozedural erzeugte Effekte und Musik) und Barrierefreiheit der Anzeigen
-- [ ] Fehlerbehebung aus Tests der ersten vier Etappen
-- [ ] Tests: Einstellungen, Pause, Tipps, Audio-Erzeugung, kompletter Durchlauf
+- [x] Pause-Menü, Hilfe-/Steuerungsseite, Einsteiger-Tipps
+- [x] Einstellungen vollständig: Lautstärken, Maus, Vollbild, Streamer, Tipps, Wackeln; Spielstand zurücksetzen
+- [x] Soundkulisse (prozedural erzeugte Effekte und Musik) und Barrierefreiheit der Anzeigen
+- [x] Fehlerbehebung aus Tests der ersten vier Etappen
+- [x] Tests: Einstellungen, Pause, Tipps, Audio-Erzeugung, kompletter Durchlauf
 
 ### Etappe 6 – Koop-Grundgerüst, Steam zuletzt, Release
 - [ ] Koop-Architektur für 4 Spieler: Plätze, Protokoll, Host-Autorität, deterministische Seeds, Snapshot-Schnittstelle, Doku
