@@ -51,12 +51,12 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] Tests: Einstellungen, Pause, Tipps, Audio-Erzeugung, kompletter Durchlauf
 
 ### Etappe 6 – Koop-Grundgerüst, Steam zuletzt, Release
-- [ ] Koop-Architektur für 4 Spieler: Plätze, Protokoll, Host-Autorität, deterministische Seeds, Snapshot-Schnittstelle, Doku
-- [ ] Steam-Schicht zuletzt: optionaler Adapter, Achievement-Zuordnung, Cloud-Hinweis, Aktivierungsanleitung
-- [ ] README, Testbericht, finale Release-Prüfung und finales Windows-ZIP
-- [ ] Tests: Protokoll/Plätze, Steam-Offline-Fallback, vollständiger Testlauf, finaler Export
+- [x] Koop-Architektur für 4 Spieler: Plätze, Protokoll, Host-Autorität, deterministische Seeds, Snapshot-Schnittstelle, Doku
+- [x] Steam-Schicht zuletzt: optionaler Adapter, Achievement-Zuordnung, Cloud-Hinweis, Aktivierungsanleitung
+- [x] README, Testbericht, finale Release-Prüfung und finales Windows-ZIP
+- [x] Tests: Protokoll/Plätze, Steam-Offline-Fallback, vollständiger Testlauf, finaler Export
 
-## Geplante Koop-Architektur (Etappe 6)
+## Koop-Architektur (Etappe 6, umgesetzt – Details in `docs/COOP.md`)
 
 - Host ist alleinige Autorität über Planetenzustand, Chaos und Belohnungen.
 - Vier feste Plätze (0–3) mit Farbe, Name und eigenem Eisen.
@@ -64,7 +64,7 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - Der Planet startet aus einem gemeinsamen Seed; Automatik, Wolken und Proteste nutzen den Host-Zufall.
 - Beitritt über Lobby, Snapshot für Spätbeitritt, Reconnect über Slot-Nummer. Transport später ENet oder Steam-Lobby.
 
-## Geplante Steam-Schlussetappe (Etappe 6)
+## Steam-Schicht (Etappe 6, umgesetzt – Details in `docs/STEAM.md`)
 
 - GodotSteam ist nicht im Projekt enthalten und wird nicht vorgetäuscht.
 - Ein optionaler Adapter erkennt eine vorhandene GodotSteam-Erweiterung und fällt sonst sauber auf Offline zurück.

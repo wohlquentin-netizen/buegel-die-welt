@@ -15,8 +15,14 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 
 ## Aktueller Stand
 
-**Etappe 5 – Bedienung, Einstellungen, Feinschliff**
+**Etappe 6 – Koop-Grundgerüst, Steam-Schicht, Release (Version 1.0.0)**
 
+- Koop-Grundgerüst für vier Spieler (Autoload `Coop`): vier Plätze mit Farbe und Standardname, Lobby mit Seed, Beitritt, Verlassen und Wiederverbindung mit Gnadenzeit
+- Protokoll v1 mit versionierten Eingabe-Frames; der Host prüft Version, Platz, Sequenz, Tick-Fenster, Ziel und Flags und lehnt ungültige Frames mit Grund ab
+- Deterministische Seeds für Planet und Ereignisse, Snapshot-Schnittstelle mit Host-Autorität (Spätbeitritt) inklusive Export und Import des Planeten-Zustands
+- Steam-Adapter (Autoload `SteamBridge`): erkennt GodotSteam, startet offline sauber, merkt sieben Erfolge offline vor und meldet Cloud ehrlich als inaktiv; GodotSteam selbst ist nicht eingebunden
+- Spielstand meldet Abschluss und Werkstattkauf an den Steam-Adapter; neue Erfolge kommen mit `complete_planet()` zurück
+- **Kein Online-Modus:** Es gibt noch keinen Transport und keine Lobby-Oberfläche – nur die Architektur. Details in [docs/COOP.md](docs/COOP.md) und [docs/STEAM.md](docs/STEAM.md)
 - 3D-Weltraum mit zerknitterten Planeten, Faltenbergen und Atmosphäre
 - Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
 - Planetenauswahl mit Freischaltung, Bestzeiten und Sternen
@@ -36,9 +42,9 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 - Einstellungen: Lautstärken, Maus-Empfindlichkeit, Vollbild, Streamer-Ansicht, Bildschirm-Wackeln, Einsteiger-Tipps, Große Schrift, Standard wiederherstellen und Spielstand zurücksetzen mit Sicherheitsabfrage
 - Soundkulisse: prozedurale Weltraum-Kulisse unter der Musik, neue Klänge für Pause, Weiter und Tipp, leisere Musik in der Pause
 - Hauptmenü, HUD mit Chaos-Anzeige, Pause, Einstellungen, Hilfe, Speichern
-- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-5`
+- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-6`
 
-Die letzte Etappe (Koop-Grundgerüst, optionale Steam-Schicht & finaler Release) steht in [PLAN.md](PLAN.md).
+Alle sechs Etappen sind umgesetzt; der Etappenplan steht in [PLAN.md](PLAN.md).
 
 ## Steuerung
 
@@ -61,6 +67,8 @@ Die letzte Etappe (Koop-Grundgerüst, optionale Steam-Schicht & finaler Release)
 - Alle Spielwerte: `data/game_values.json`
 - Szenenstart: `scenes/main.tscn`
 - Tests: `godot --headless --path . res://tests/test_runner.tscn`
+- Koop-Architektur: `docs/COOP.md`
+- Steam-Schicht: `docs/STEAM.md`
 - Windows-Export: `tools/build_windows.sh`
 - Schriften: Bangers und Varela Round (SIL Open Font License), werden von `tools/fetch_fonts.sh` geladen.
 
@@ -68,3 +76,5 @@ Die letzte Etappe (Koop-Grundgerüst, optionale Steam-Schicht & finaler Release)
 
 - Der Windows-Export wird auf Linux mit den offiziellen Godot-Vorlagen gebaut. Ein echter Start auf einem Windows-PC ist in dieser Umgebung nicht möglich und wird in `docs/TESTBERICHT.md` benannt.
 - Audio wird erzeugt und auf gültige Streams geprüft, hier aber nicht mit Ohren beurteilt.
+- Online-Koop ist nur als Architektur vorhanden: kein Transport, kein Netzwerkbetrieb und keine Lobby-Oberfläche; geprüft sind Plätze, Protokoll, Host-Prüfungen, Seeds und Snapshots.
+- Steam ist nur offline geprüft: GodotSteam ist nicht eingebunden, es gibt keinen Test mit laufendem Steam-Client, keinen Steamworks-Eintrag und keine echte Cloud.

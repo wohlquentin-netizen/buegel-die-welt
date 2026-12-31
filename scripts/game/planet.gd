@@ -507,3 +507,78 @@ func force_complete_instant() -> void:
 	_weighted_left = 0.0
 	_dirty = true
 	flush_rebuild()
+
+
+# ---------------------------------------------------------------------------
+# Koop-Snapshot (Etappe 6): Der Host exportiert den Planetenzustand JSON-fähig.
+# ---------------------------------------------------------------------------
+
+func export_state() -> Dictionary:
+	var brand_rows: Array = []
+	for b in brands:
+		var bd: Vector3 = b.get("dir", Vector3.UP)
+		brand_rows.append({
+			"id": int(b.get("id", 0)),
+			"dir": [bd.x, bd.y, bd.z],
+			"strength": float(b.get("strength", 0.7)),
+			"radius": float(b.get("radius", 0.12))
+		})
+	return {
+		"remaining": Marshalls.raw_to_base64(remaining.to_byte_array()),
+		"brands": brand_rows,
+		"next_brand_id": _next_brand_id
+	}
+
+
+func import_state(state: Dictionary) -> bool:
+	if typeof(state) != TYPE_DICTIONARY:
+		return false
+	if not state.has("remaining") or not state.has("brands"):
+		return false
+	if typeof(state.get("brands")) != TYPE_ARRAY:
+		return false
+	var raw: PackedByteArray = Marshalls.base64_to_raw(str(state.get("remaining", "")))
+	if raw.size() != remaining.size() * 4:
+		return false
+	var decoded: PackedFloat32Array = raw.to_float32_array()
+	if decoded.size() != remaining.size():
+		return false
+	var new_brands: Array[Dictionary] = []
+	for row in (state.get("brands", []) as Array):
+		if typeof(row) != TYPE_DICTIONARY:
+			return false
+		var d: Variant = (row as Dictionary).get("dir", null)
+		if typeof(d) != TYPE_ARRAY or (d as Array).size() != 3:
+			return false
+		var arr: Array = d
+		if typeof(arr[0]) != TYPE_INT and typeof(arr[0]) != TYPE_FLOAT:
+			return false
+		if typeof(arr[1]) != TYPE_INT and typeof(arr[1]) != TYPE_FLOAT:
+			return false
+		if typeof(arr[2]) != TYPE_INT and typeof(arr[2]) != TYPE_FLOAT:
+			return false
+		var dir := Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+		if dir.length_squared() < 0.000001:
+			return false
+		new_brands.append({
+			"id": int((row as Dictionary).get("id", 0)),
+			"dir": dir.normalized(),
+			"strength": clampf(float((row as Dictionary).get("strength", 0.7)), 0.25, 1.0),
+			"radius": clampf(float((row as Dictionary).get("radius", 0.12)), 0.01, PI * 0.9)
+		})
+	for i in decoded.size():
+		remaining[i] = clampf(decoded[i], 0.0, 1.0)
+	brands = new_brands
+	var highest_id := 0
+	for b in brands:
+		highest_id = maxi(highest_id, int(b.get("id", 0)))
+	_next_brand_id = maxi(highest_id + 1, int(state.get("next_brand_id", 1)))
+	_weighted_left = 0.0
+	for i in remaining.size():
+		_weighted_left += remaining[i] * weights[i]
+	_weighted_left = clampf(_weighted_left, 0.0, _weighted_total)
+	_complete = get_smoothed_ratio() >= threshold
+	_recompute_scorch()
+	_dirty = true
+	flush_rebuild()
+	return true

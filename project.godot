@@ -26,6 +26,8 @@ GameData="*res://scripts/core/game_data.gd"
 Settings="*res://scripts/core/settings.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
+Coop="*res://scripts/core/coop.gd"
+SteamBridge="*res://scripts/core/steam_bridge.gd"
 
 [display]
 

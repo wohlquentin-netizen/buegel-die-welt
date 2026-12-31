@@ -1,6 +1,6 @@
 # Testbericht – Bügel die Welt
 
-Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 4 (31.12.2026).
+Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 6 (31.12.2026).
 
 ## Etappe 1 – Ein Planet, ein Eisen, Windows-Download
 
@@ -159,3 +159,49 @@ Angesehen (1280 × 720, echter Renderer): HUD mit neuem Tipp-Panel („TIPP · F
 - **Große Schrift in allen Ansichten:** Sichtgeprüft wurde die Einstellungen-Seite; die Skalierung wirkt auf alle Texte des UI-Baums, weitere Ansichten wurden nicht einzeln angesehen.
 - **Kompletter Durchlauf mit echten Eingaben:** Der Durchlauf nutzte die echten Bügel-, Hitze-, Dampf- und Abschlussregeln, aber ein virtuelles Mausziel statt einer Hand am Gerät; Dampfwolken und Proteste wurden in diesem Durchlauf nicht ausgelöst (die Chaos-Regeln sind aus Etappe 3 getestet).
 - **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, echte Grafikkarte, andere Auflösungen, Balance in echten Spielrunden.
+
+## Etappe 5 – Windows-Build (GitHub Actions)
+
+- **CI-Lauf 52944312196 (Commit 4ef0e2a):** alle Schritte erfolgreich – Quellcode-Commit auf `main`, Headless-Testlauf, OpenGL-Testlauf unter Xvfb/Mesa, Windows-Export, ZIP, Artefakt und Release.
+  - Release: `https://github.com/wohlquentin-netizen/buegel-die-welt/releases/tag/etappe-5`
+  - `BuegelDieWelt-Etappe-5-Windows-x86_64.zip`: 30.455.231 Bytes, dazu `SHA256SUMS.txt` mit SHA-256 `f209854c19363e27cd0e5cecc1acdb8094a27bedf3b381b3ceab44eb2f0ff5f8`.
+  - Die Testläufe im CI nutzten dieselbe Suite wie lokal (277 bestanden im Headless-Lauf, 276 mit Renderer); die CI-Schritte endeten mit Exit-Code 0. Dieser Eintrag wurde erst in Etappe 6 nachgetragen.
+
+## Etappe 6 – Koop-Grundgerüst, Steam-Schicht, Release
+
+### Was neu ist
+
+- Version 1.0.0. Titel der Etappe: „Koop-Grundgerüst, Steam-Schicht, Release“.
+- Koop-Grundgerüst als Autoload `Coop` (`scripts/core/coop.gd`): vier feste Plätze (0–3) mit Farbe und Standardnamen aus `data/game_values.json`, Lobby mit Seed, Beitritt, automatischer Beitritt, Verlassen und Wiederverbindung über Platznummer und Code mit Gnadenzeit (20 Sekunden).
+- Protokoll v1: versionierte JSON-Nachrichten (`hello`, `welcome`, `input`, `snapshot`, `ping`, `bye`) und Eingabe-Frames (`v`, `type`, `slot`, `seq`, `tick`, `aim`, `lmb`, `rmb`, `wind`) unter 512 Bytes. Der Host prüft Version, Typ, Platz, Sequenz (Replay-Schutz), Tick-Fenster (höchstens 30 Ticks alt, 2 Ticks in der Zukunft), Zielkoordinaten (Begrenzung auf 0 bis 1) und Wahr/Falsch-Flags und lehnt ungültige Frames mit Grund ab.
+- Deterministische Seeds: `planet_seed()` und `event_seed()` mischen Planeten-Seed, Lobby-Seed und Salz mit einer festen Mischfunktion.
+- Snapshot-Schnittstelle für Spätbeitritt: `capture_world_state()`, `make_snapshot()`, `validate_snapshot()`, `apply_snapshot()` sowie `IronPlanet.export_state()`/`import_state()`. Der Snapshot enthält Host-Autorität, Tick, Seed, Plätze und den Weltzustand (Falten als Base64, Brandflecken mit Richtung, Stärke und Radius, Hitze, Dampf, Combo, Zeit, Statistik, Zufallsstand). Nur Snapshots mit `authority = host` und passender Version werden angenommen.
+- Steam-Adapter als Autoload `SteamBridge` (`scripts/core/steam_bridge.gd`): erkennt GodotSteam (`Engine.has_singleton("Steam")`), versucht die Initialisierung mit der App-ID aus den Spielwerten und fällt sonst auf Offline zurück. Sieben Erfolge werden aus den Schwellenwerten in `data/game_values.json` ausgewertet, offline vorgemerkt und bei vorhandenem Steam gesetzt. Cloud-Status und Hinweis sind ehrlich als inaktiv gemeldet.
+- Spielstand-Hooks: `SaveManager.buy_upgrade()` und `SaveManager.complete_planet()` melden an den Steam-Adapter; `complete_planet()` liefert neue Erfolge als `achievements_new` zurück.
+- Dokumentation: `docs/COOP.md` und `docs/STEAM.md` neu; `README.md` und `PLAN.md` auf den Endstand gebracht. Keine neuen Ansichten im Spiel, nur die Fußzeile im Hauptmenü nennt jetzt Version 1.0.0 und Etappe 6.
+
+### Automatische Tests
+
+- Testsuite `tests/test_runner.tscn`: **359 bestanden, 0 fehlgeschlagen** im Headless-Modus, **358 bestanden, 0 fehlgeschlagen** mit echtem OpenGL-Renderer (Xvfb + Mesa llvmpipe). Der eine Prüfpunkt Unterschied ist die Headless-Fallback-Prüfung des Zeugnis-Exports.
+- Neu in Etappe 6 geprüft:
+  - Koop: Spielwerte (vier Plätze, Protokoll- und Snapshot-Version, Fenster, Gnadenzeit, Namenslänge, Transport-Hinweis); Lobby und vier Plätze mit Farben und Namen aus den Daten; Beitritt, doppelter Platz, ungültiger Platz, doppelter Peer, fünfter Spieler, Standardname bei leerem Namen, Kürzen zu langer Namen; Lobby-Übersicht; Frame-Kodierung und -Dekodierung; alle Host-Prüfungen (falsche Version, falscher Typ, kaputtes JSON, freier Platz, Replay, zu alter und zu neuer Tick, Zielbegrenzung, kaputtes Ziel, falsche Flags, unbekannter Frame) mit Zählern; Verlassen und Wiederverbindung (richtig, falscher Code, besetzter Platz, abgelaufene Zeit, keine offene Verbindung); deterministische Seeds (Planet, Ereignis, Mischfunktion); Snapshot mit der echten Welt (Erfassen, Kodieren, Prüfen, manipulierte Autorität und Version, fremder Planet, kaputter Zustand, Wiederherstellen nach Zerstören der Welt mit Brandfleck, Hitze und Restzeit); Spielstand-Hooks.
+  - Steam: GodotSteam nicht eingebunden; Offline-Erkennung mit Grund; `init_steam()` fällt offline sauber zurück; App-ID und sieben bekannte Erfolge; unbekannter Erfolg abgelehnt; leere Auswertung ohne Kontext; Freischaltung und Vormerkung von `FIRST_PLANET`, `NO_BRAND`, `SILK_MASTER`, `WIND_LORD`, `COMBO_MAX`, `ALL_PLANETS` und `FLEET_ADMIRAL`; keine doppelte Vergabe; `flush_pending()` offline leer; Cloud-Status und Hinweis; Zurücksetzen; Einbindung über `SaveManager.complete_planet()` und `SaveManager.buy_upgrade()`.
+- Beim Testlauf gefundene und behobene Fehler: Replay-Zähler in der Erwartung falsch gezählt (Prüflogik korrigiert, nicht der Code); Welt-verändert-Prüfung zu streng Formuliert (auf Fortschritt, Hitze und Restzeit umgestellt); zwei Prüfungen auf Menü-interne Umschalter entfernt, weil sie nichts mit Etappe 6 zu tun hatten. Im Spielcode selbst musste in Etappe 6 nichts nachgebessert werden.
+
+### Sichtprüfung
+
+Angesehen (1280 × 720, echter Renderer): Hauptmenü mit Planet, allen Knöpfen und der Fußzeile „v1.0.0 · Etappe 6 · Koop-Grundgerüst, Steam-Schicht, Release“. Die Fußzeile passt ohne Überlappung. Es gibt in Etappe 6 keine neuen Ansichten; weitere Screenshots wurden nicht gemacht.
+
+### Windows-Build (GitHub Actions)
+
+- Der Workflow `.github/workflows/windows-build.yml` blieb unverändert und baut aus Etappe 6 automatisch Tests, Windows-EXE, ZIP, Artefakt und Release `etappe-6`.
+- Die Nummern des finalen CI-Laufs, die Größe des ZIP und die SHA-256 stehen im Chatbericht zu Etappe 6; sie wurden bewusst nicht in diese Datei geschrieben, weil jede spätere Änderung an der Datei einen neuen Lauf und ein neues Release auslösen würde.
+
+### Was in Etappe 6 nicht geprüft werden konnte
+
+- **Echter Online-Koop:** Es gibt keinen Transport (kein ENet, keine Steam-Lobby), keine Lobby-Oberfläche und keine Spielschleife für mehrere Eisen. Geprüft sind nur Plätze, Nachrichtenformat, Host-Prüfungen, Seeds und Snapshots als Bausteine. Mehrere Rechner oder Spieler wurden nicht verbunden.
+- **GodotSteam und Steam:** Die Erweiterung ist nicht installiert, es läuft kein Steam-Client. Der Steam-Pfad (Initialisierung, `setAchievement`, `storeStats`, Cloud) ist deshalb nur als Code vorhanden und nicht gegen echtes Steam getestet. Geprüft ist ausschließlich der Offline-Zweig und der saubere Rückfall. Eine eigene App-ID, Steamworks-Erfolge, Icons und ein Steam-Cloud-Upload existieren nicht.
+- **Wiederverbindung in echter Lobby:** Die Gnadenzeit wird über Host-Ticks simuliert geprüft, nicht mit echten Verbindungsabbrüchen.
+- **Start der Windows-EXE auf echtem Windows:** Weiterhin nicht möglich; geprüft sind Export über die CI und die lokalen Linux-Läufe.
+- **Ton mit Ohren, echte Grafikkarte, andere Auflösungen, Balance in echten Spielrunden:** unverändert offen (siehe Etappe 1 bis 5).
+- **Xvfb in der lokalen Sandbox:** Der lokale GUI-Testlauf brauchte in Etappe 6 einen Workaround (eigene Xvfb-Installation mit nachgereichtem `xkbcomp`), weil das System-Xvfb des Runners ohne Tastatur-Keymap startete. Im GitHub-CI installiert der Workflow Xvfb und xkb-Daten regulär; der OpenGL-Testlauf dort ist davon unabhängig.

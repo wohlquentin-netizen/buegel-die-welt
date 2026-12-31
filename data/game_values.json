@@ -2,9 +2,9 @@
   "meta": {
     "title": "Bügel die Welt",
     "subtitle": "Ein Planet. Viele Falten. Zu wenig Geduld.",
-    "version": "0.5.0",
-    "etappe": 5,
-    "stage_name": "Bedienung, Einstellungen, Feinschliff"
+    "version": "1.0.0",
+    "etappe": 6,
+    "stage_name": "Koop-Grundgerüst, Steam-Schicht, Release"
   },
   "constants": {
     "complete_threshold": 0.92,
@@ -538,12 +538,27 @@
     "tick_rate": 30,
     "default_port": 24680,
     "slot_colors": ["#ff6b57", "#58c4ff", "#3ddc97", "#ffd166"],
-    "slot_names": ["Bügelmeister", "Dampf-Duo", "Falten-Freund", "Glätter-Gast"]
+    "slot_names": ["Bügelmeister", "Dampf-Duo", "Falten-Freund", "Glätter-Gast"],
+    "snapshot_version": 1,
+    "reconnect_grace_seconds": 20.0,
+    "max_input_age_ticks": 30,
+    "max_future_ticks": 2,
+    "max_name_length": 16,
+    "seed_salt": 7719,
+    "transport": "nicht verbunden (ENet oder Steam-Lobby folgt)"
   },
   "steam": {
     "enabled": false,
     "app_id": 480,
     "cloud_autosave": true,
+    "library_name": "GodotSteam",
+    "singleton_name": "Steam",
+    "thresholds": {
+      "wind_lord_clouds": 5,
+      "combo_max": 5,
+      "all_planets": 6,
+      "fleet_tier": 5
+    },
     "achievements": {
       "FIRST_PLANET": "Erster Planet glatt gebügelt",
       "ALL_PLANETS": "Alle sechs Planeten glatt gebügelt",

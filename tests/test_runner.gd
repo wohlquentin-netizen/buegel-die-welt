@@ -62,6 +62,7 @@ func _run_all() -> void:
 	await _test_etappe3()
 	await _test_etappe4()
 	await _test_etappe5()
+	await _test_etappe6()
 	await _test_main_flow()
 
 	_finish_cleanup()
@@ -986,3 +987,238 @@ func _test_main_flow() -> void:
 	check(main.app_state == "menu" and main.world.mode == "attract", "Zurück ins Menü funktioniert")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_etappe6() -> void:
+	print("- Etappe 6: Koop-Architektur, Steam-Adapter, finaler Stand")
+	SaveManager.reset_progress()
+	Settings.reset_defaults()
+	SteamBridge.reset()
+	Coop.reset_lobby(0, "")
+	var meta := GameData.meta()
+	check(int(meta.get("etappe", 0)) == 6, "Spielwerte stehen auf Etappe 6", str(meta.get("etappe", 0)))
+	check(str(meta.get("version", "")) == "1.0.0", "Version ist 1.0.0", str(meta.get("version", "")))
+	var coop_cfg := GameData.coop_cfg()
+	check(int(coop_cfg.get("max_players", 0)) == 4, "Koop ist für vier Spieler ausgelegt")
+	check(int(coop_cfg.get("protocol_version", 0)) >= 1 and int(coop_cfg.get("snapshot_version", 0)) >= 1, "Protokoll- und Snapshot-Version sind gesetzt")
+	check(Coop.max_players() == 4 and Coop.protocol_version() == int(coop_cfg.get("protocol_version", 1)), "Koop meldet vier Plätze und die Protokollversion")
+	check(Coop.slot_colors().size() == 4 and Coop.slot_names().size() == 4, "Vier Platzfarben und Platznamen sind konfiguriert")
+
+	# Lobby und Plätze
+	Coop.reset_lobby(1234, "baumwollball")
+	check(Coop.get_slots().size() == 4 and Coop.player_count() == 0, "Lobby startet mit vier freien Plätzen")
+	var all_joined := true
+	for i in 4:
+		if not bool(Coop.join(i, "Spieler %d" % (i + 1), 10 + i).get("ok", false)):
+			all_joined = false
+	check(all_joined and Coop.player_count() == 4, "Vier Spieler können ihre Plätze belegen")
+	var slots: Array = Coop.get_slots()
+	check(str(slots[2].get("color", "")) == str(coop_cfg.get("slot_colors", [])[2]), "Jeder Platz hat seine Farbe aus den Spielwerten")
+	check(str(slots[2].get("name", "")) == "Spieler 3", "Der Name wird pro Platz gespeichert")
+	var full_join: Dictionary = Coop.join(0, "Zuspät", 99)
+	check(not bool(full_join.get("ok", true)) and str(full_join.get("reason", "")) == "slot_belegt", "Ein besetzter Platz wird abgelehnt")
+	check(str(Coop.join(4, "Daneben", 98).get("reason", "")) == "slot_ungueltig", "Ein Platz außerhalb von 0 bis 3 wird abgelehnt")
+	check(str(Coop.auto_join("Fünfter", 97).get("reason", "")) == "lobby_voll", "Ein fünfter Spieler wird abgelehnt")
+	Coop.reset_lobby(1234, "baumwollball")
+	check(bool(Coop.join(1, "   ", 21).get("ok", false)) and str(Coop.get_slot(1).get("name", "")) == str(coop_cfg.get("slot_names", [])[1]), "Ohne Namen bekommt der Platz seinen Standardnamen")
+	Coop.join(2, "Ein sehr sehr langer Spielername mit vielen Zeichen", 22)
+	check(str(Coop.get_slot(2).get("name", "")).length() == int(coop_cfg.get("max_name_length", 16)), "Zu lange Namen werden gekürzt")
+	Coop.reset_lobby(1234, "baumwollball")
+	Coop.join(0, "Alpha", 5)
+	check(str(Coop.join(1, "Beta", 5).get("reason", "")) == "peer_schon_da", "Derselbe Peer kann nicht zweimal beitreten")
+	Coop.reset_lobby(2026, "seidenmond")
+	Coop.join(0, "Host", 1)
+	Coop.join(3, "Gast", 2)
+	var lobby: Dictionary = Coop.lobby_summary()
+	check(int(lobby.get("players", 0)) == 2 and int(lobby.get("max_players", 0)) == 4 and int(lobby.get("protocol", 0)) == Coop.protocol_version(), "Lobby-Übersicht meldet Plätze und Protokoll")
+	check(not bool(lobby.get("transport_connected", true)) and str(lobby.get("transport", "")) != "" and str(lobby.get("authority", "")) == "host", "Lobby-Übersicht nennt Host-Autorität und fehlenden Transport")
+
+	# Protokoll: Eingabe-Frames
+	Coop.reset_lobby(77, "baumwollball")
+	Coop.join(1, "Mika", 7)
+	Coop.set_tick(100)
+	var frame: Dictionary = Coop.make_input_frame(1, 1, 100, Vector2(0.5, 0.25), true, false, false)
+	check(int(frame.get("v", 0)) == Coop.protocol_version() and str(frame.get("type", "")) == "input", "Eingabe-Frame trägt Version und Typ")
+	var encoded: String = Coop.encode_frame(frame)
+	check(encoded.length() < Coop.MAX_FRAME_BYTES, "Eingabe-Frame bleibt klein", str(encoded.length()))
+	var decoded: Dictionary = Coop.decode_frame(encoded)
+	check(bool(decoded.get("ok", false)) and str(decoded.get("type", "")) == "input", "Frame lässt sich kodieren und wieder lesen")
+	check(not bool(Coop.decode_frame("kein json").get("ok", true)), "Kaputtes JSON wird abgelehnt")
+	check(str(Coop.decode_frame("[1, 2, 3]").get("reason", "")) == "kein_json", "Nicht-Objekt wird abgelehnt")
+	var wrong_v: Dictionary = frame.duplicate(true)
+	wrong_v["v"] = "eins"
+	check(str(Coop.decode_frame(Coop.encode_frame(wrong_v)).get("reason", "")) == "version", "Text als Protokollversion wird abgelehnt")
+	wrong_v["v"] = Coop.protocol_version() + 1
+	check(str(Coop.decode_frame(Coop.encode_frame(wrong_v)).get("reason", "")) == "version", "Falsche Protokollversion wird abgelehnt")
+	var unknown_type: Dictionary = frame.duplicate(true)
+	unknown_type["type"] = "zaubern"
+	check(str(Coop.decode_frame(Coop.encode_frame(unknown_type)).get("reason", "")) == "typ_unbekannt", "Unbekannter Nachrichtentyp wird abgelehnt")
+
+	# Host-Autorität
+	Coop.set_tick(100)
+	var accepted: Dictionary = Coop.host_accept_encoded(encoded)
+	check(bool(accepted.get("ok", false)) and bool(accepted.get("host", false)) and int(accepted.get("slot", -1)) == 1, "Host nimmt gültigen Eingabe-Frame an")
+	check(int(Coop.get_slot(1).get("seq", 0)) == 1 and int(Coop.get_slot(1).get("last_input_tick", -1)) == 100, "Host merkt sich Sequenz und Tick")
+	check(str(Coop.host_accept_input(frame).get("reason", "")) == "alter_frame", "Doppelter Frame (Replay) wird abgelehnt")
+	var stale: Dictionary = Coop.make_input_frame(1, 2, 100 - int(coop_cfg.get("max_input_age_ticks", 30)) - 1, Vector2(0.5, 0.5), true, true, false)
+	check(str(Coop.host_accept_input(stale).get("reason", "")) == "zu_alt", "Zu alter Frame wird abgelehnt")
+	var future: Dictionary = Coop.make_input_frame(1, 3, 100 + int(coop_cfg.get("max_future_ticks", 2)) + 1, Vector2(0.5, 0.5), true, true, false)
+	check(str(Coop.host_accept_input(future).get("reason", "")) == "zu_neu", "Frame aus der Zukunft wird abgelehnt")
+	var free_frame: Dictionary = Coop.make_input_frame(2, 1, 100, Vector2(0.5, 0.5), true, true, false)
+	check(str(Coop.host_accept_input(free_frame).get("reason", "")) == "slot_frei", "Frame für einen freien Platz wird abgelehnt")
+	var wild: Dictionary = Coop.make_input_frame(1, 4, 100, Vector2(0.5, 0.5), true, false, false)
+	wild["aim"] = [5.0, -3.0]
+	var clamped: Dictionary = Coop.host_accept_input(wild)
+	check(bool(clamped.get("ok", false)) and (clamped.get("input", {}) as Dictionary).get("aim", Vector2.ZERO) == Vector2(1.0, 0.0), "Host begrenzt das Ziel auf 0 bis 1")
+	var bad_aim: Dictionary = Coop.make_input_frame(1, 5, 100, Vector2(0.5, 0.5), true, false, false)
+	bad_aim["aim"] = [0.5]
+	check(str(Coop.host_accept_input(bad_aim).get("reason", "")) == "ziel_ungueltig", "Unvollständiges Ziel wird abgelehnt")
+	var bad_flag: Dictionary = Coop.make_input_frame(1, 5, 100, Vector2(0.5, 0.5), true, false, false)
+	bad_flag["lmb"] = "ja"
+	check(str(Coop.host_accept_input(bad_flag).get("reason", "")) == "flag_ungueltig", "Nicht-boolesche Eingabe wird abgelehnt")
+	check(Coop.get_rejected_count() == 6 and Coop.get_inputs_applied() == 2, "Host zählt angenommene und abgelehnte Frames", "%d/%d" % [Coop.get_inputs_applied(), Coop.get_rejected_count()])
+	check(str(Coop.host_accept_encoded("Quatsch").get("reason", "")) == "kein_json", "Host lehnt kaputte Frames ab")
+	check(Coop.get_rejected_count() == 7, "Auch kaputte Frames zählen als abgelehnt", str(Coop.get_rejected_count()))
+
+	# Wiederverbindung über Platznummer und Code
+	Coop.reset_lobby(88, "baumwollball")
+	var rj: Dictionary = Coop.join(2, "Rita", 9)
+	var token := int(rj.get("token", 0))
+	var lv: Dictionary = Coop.leave(2)
+	check(bool(lv.get("ok", false)) and Coop.player_count() == 0 and not bool(Coop.get_slot(2).get("occupied", true)), "Verlassen gibt den Platz frei")
+	check(str(Coop.reconnect(2, token + 1, 9).get("reason", "")) == "token_ungueltig", "Falscher Wiederverbindungs-Code wird abgelehnt")
+	var rc: Dictionary = Coop.reconnect(2, token, 9)
+	check(bool(rc.get("ok", false)) and bool(Coop.get_slot(2).get("occupied", false)) and str(Coop.get_slot(2).get("name", "")) == "Rita", "Reconnect stellt Platz und Name wieder her")
+	check(str(Coop.reconnect(2, token, 9).get("reason", "")) == "slot_belegt", "Reconnect auf besetzten Platz wird abgelehnt")
+	Coop.leave(2)
+	var grace_ticks := int(ceil(float(coop_cfg.get("reconnect_grace_seconds", 20.0)) * float(Coop.tick_rate())))
+	Coop.set_tick(Coop.get_tick() + grace_ticks + 1)
+	check(str(Coop.reconnect(2, token, 9).get("reason", "")) == "zeit_abgelaufen", "Abgelaufene Wiederverbindungszeit wird abgelehnt")
+	check(str(Coop.reconnect(1, token, 8).get("reason", "")) == "kein_reconnect", "Platz ohne offene Verbindung wird abgelehnt")
+
+	# Deterministische Seeds
+	Coop.reset_lobby(1234, "baumwollball")
+	var s_a := Coop.planet_seed("baumwollball")
+	var s_b := Coop.planet_seed("baumwollball")
+	var s_c := Coop.planet_seed("seidenmond")
+	check(s_a == s_b and s_a != s_c and s_a > 0, "Planet-Seed ist pro Planet und Lobby deterministisch", "%d/%d/%d" % [s_a, s_b, s_c])
+	Coop.reset_lobby(5678, "baumwollball")
+	check(Coop.planet_seed("baumwollball") != s_a, "Anderer Lobby-Seed ergibt anderen Planet-Seed")
+	Coop.reset_lobby(1234, "baumwollball")
+	check(Coop.event_seed(12, 3) == Coop.event_seed(12, 3) and Coop.event_seed(12, 3) != Coop.event_seed(13, 3) and Coop.event_seed(12, 3) != Coop.event_seed(12, 4), "Event-Seed ist pro Tick und Salz deterministisch")
+	check(Coop.mix_seed(1, 2, 3) == Coop.mix_seed(1, 2, 3) and Coop.mix_seed(1, 2, 3) != Coop.mix_seed(1, 2, 4) and Coop.mix_seed(1, 2, 3) > 0, "Seed-Mischfunktion ist stabil und liefert positive Zahlen")
+
+	# Snapshot-Schnittstelle mit der echten Welt
+	SaveManager.reset_progress()
+	Settings.set_show_tips(false)
+	var scene: PackedScene = load(MAIN_SCENE)
+	var main: Node = scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var world = main.world
+	world.set_interactive(true)
+	world.virtual_mouse_active = true
+	world.virtual_lmb = true
+	world.set_pointer(world.viewport.size * 0.5)
+	for _i in 10:
+		world._update_play_input(0.05)
+	world.virtual_lmb = false
+	world.virtual_mouse_active = false
+	world.planet.add_brand(Vector3(0.2, 0.9, 0.3).normalized(), 0.6, 0.2)
+	world.planet.flush_rebuild()
+	Coop.reset_lobby(4321, "baumwollball")
+	Coop.join(0, "Host", 1)
+	Coop.set_tick(55)
+	var host_state: Dictionary = Coop.capture_world_state(world)
+	check(not host_state.is_empty() and int(host_state.get("seed", 0)) == int(world.level_seed), "Host erfasst den Weltzustand mit Seed")
+	var snap: Dictionary = Coop.make_snapshot(host_state)
+	check(str(snap.get("authority", "")) == "host" and int(snap.get("tick", -1)) == 55 and int(snap.get("seed", -1)) == 4321, "Snapshot trägt Host-Autorität, Tick und Seed")
+	var snap_text: String = Coop.encode_snapshot(snap)
+	check(snap_text.length() > 1000, "Snapshot lässt sich als JSON kodieren", str(snap_text.length()))
+	var back: Dictionary = Coop.decode_snapshot(snap_text)
+	check(bool(back.get("ok", false)), "Snapshot lässt sich wieder lesen")
+	var loaded: Dictionary = back.get("snapshot", {}) as Dictionary
+	check(bool(Coop.validate_snapshot(loaded).get("ok", false)), "Gültiger Snapshot besteht die Prüfung")
+	var forged: Dictionary = loaded.duplicate(true)
+	forged["authority"] = "client"
+	check(str(Coop.validate_snapshot(forged).get("reason", "")) == "keine_host_autoritaet", "Snapshot ohne Host-Autorität wird abgelehnt")
+	var old_snap: Dictionary = loaded.duplicate(true)
+	old_snap["v"] = Coop.snapshot_version() + 1
+	check(str(Coop.validate_snapshot(old_snap).get("reason", "")) == "snapshot_version", "Snapshot mit falscher Version wird abgelehnt")
+	var prog_before: float = world.get_progress()
+	var brands_before: int = world.planet.get_brand_count()
+	var heat_before: float = world.heat
+	var elapsed_before: float = world.elapsed
+	world.planet.force_complete_instant()
+	world.heat = 88.0
+	world.elapsed = 999.0
+	check(world.get_progress() > 0.99 and absf(world.heat - 88.0) < 0.01 and absf(world.elapsed - 999.0) < 0.01, "Welt wurde für den Test verändert")
+	var restored: Dictionary = Coop.apply_snapshot(loaded, world)
+	check(bool(restored.get("ok", false)) and bool(restored.get("state_applied", false)), "Late-Join stellt den Weltzustand aus dem Snapshot her", str(restored))
+	check(absf(world.get_progress() - prog_before) < 0.001 and absf(world.heat - heat_before) < 0.01 and absf(world.elapsed - elapsed_before) < 0.01, "Fortschritt, Hitze und Zeit entsprechen dem Snapshot", "%.4f/%.4f" % [world.get_progress(), prog_before])
+	check(world.planet.get_brand_count() == brands_before and brands_before >= 1, "Brandflecken werden mit wiederhergestellt", str(world.planet.get_brand_count()))
+	check(not Coop.apply_world_state(world, {"planet_id": "seidenmond", "planet": host_state.get("planet", {})}), "Zustand eines anderen Planeten wird abgelehnt")
+	check(not Coop.apply_world_state(world, {"planet_id": "baumwollball", "planet": {"remaining": "AAAA", "brands": []}}), "Kaputter Planetenzustand wird abgelehnt")
+	check(world.get_progress() > 0.0, "Welt bleibt nach abgelehntem Zustand unverändert")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.queue_free()
+	await get_tree().process_frame
+
+	# Steam-Adapter: Offline-Fallback und Erfolge
+	SaveManager.reset_progress()
+	Settings.reset_defaults()
+	SteamBridge.reset()
+	check(not SteamBridge.is_available(), "GodotSteam ist nicht eingebunden (wie geplant)")
+	check(not SteamBridge.is_online() and SteamBridge.get_mode() == "offline", "Steam-Adapter startet im Offline-Modus")
+	check(SteamBridge.get_reason() != "", "Offline-Modus nennt einen Grund", SteamBridge.get_reason())
+	var init_res: Dictionary = SteamBridge.init_steam()
+	check(not bool(init_res.get("ok", true)) and str(init_res.get("mode", "")) == "offline", "Initialisierung fällt sauber auf Offline zurück", str(init_res))
+	var st: Dictionary = SteamBridge.get_status()
+	check(int(st.get("app_id", 0)) == int(GameData.steam_cfg().get("app_id", 480)) and int(st.get("achievements_known", 0)) == 7, "Steam-Status kennt App-ID und sieben Erfolge", str(st.get("achievements_known", 0)))
+	var ach_cfg: Dictionary = GameData.steam_cfg().get("achievements", {})
+	check(SteamBridge.achievement_ids().size() == ach_cfg.size() and SteamBridge.achievement_title("FIRST_PLANET") == str(ach_cfg.get("FIRST_PLANET", "")), "Erfolgsnamen stehen in den Spielwerten")
+	check(not bool(SteamBridge.unlock_achievement("GIBTS_NICHT").get("ok", true)), "Unbekannter Erfolg wird abgelehnt")
+	check(SteamBridge.evaluate_achievements({}).is_empty(), "Ohne Spielkontext wird kein Erfolg vergeben")
+	var ctx1 := SteamBridge.context_from_completion({"planet_id": "baumwollball", "brands_created": 0, "max_combo": 2}, {"completed": {"baumwollball": {}}, "totals": {"planets_ironed": 1, "clouds_blown": 1}, "upgrade_tier": 0})
+	var new1: Array = SteamBridge.evaluate_achievements(ctx1)
+	check(new1.has("FIRST_PLANET") and new1.has("NO_BRAND") and not new1.has("SILK_MASTER") and not new1.has("ALL_PLANETS"), "Erster sauberer Planet vergibt FIRST_PLANET und NO_BRAND", str(new1))
+	check(SteamBridge.is_unlocked("FIRST_PLANET") and SteamBridge.get_pending_achievements().size() == 2, "Erfolge werden offline vorgemerkt", str(SteamBridge.get_pending_achievements()))
+	check(SteamBridge.evaluate_achievements(ctx1).is_empty(), "Derselbe Erfolg wird nicht doppelt vergeben")
+	check(SteamBridge.flush_pending() == 0, "Offline gibt es nichts an Steam zu senden")
+	var ctx2 := SteamBridge.context_from_completion({"planet_id": "seidenmond", "brands_created": 0, "max_combo": 3}, {"completed": {"baumwollball": {}, "seidenmond": {}}, "totals": {"planets_ironed": 2, "clouds_blown": 5}, "upgrade_tier": 0})
+	var new2: Array = SteamBridge.evaluate_achievements(ctx2)
+	check(new2.has("SILK_MASTER") and new2.has("WIND_LORD") and not new2.has("FIRST_PLANET"), "Seide ohne Brand und fünf Windböen schalten ihre Erfolge frei", str(new2))
+	var ctx_dirty := SteamBridge.context_from_completion({"planet_id": "seidenmond", "brands_created": 2, "max_combo": 5}, {"completed": {"baumwollball": {}, "seidenmond": {}, "jeans_jupiter": {}, "samtsaturn": {}, "wolle_welt": {}, "leinen_luna": {}}, "totals": {"planets_ironed": 6, "clouds_blown": 5}, "upgrade_tier": 5})
+	var new3: Array = SteamBridge.evaluate_achievements(ctx_dirty)
+	check(new3.has("ALL_PLANETS") and new3.has("COMBO_MAX") and new3.has("FLEET_ADMIRAL") and not new3.has("SILK_MASTER") and not new3.has("NO_BRAND"), "Alle Planeten, Combo x5 und Orbitflotte schalten ihre Erfolge frei", str(new3))
+	var all_known := true
+	for id in SteamBridge.get_unlocked_ids():
+		if not ach_cfg.has(str(id)):
+			all_known = false
+	check(all_known and SteamBridge.get_unlocked_ids().size() == 7, "Alle sieben Erfolge sind freigeschaltet und zugeordnet", str(SteamBridge.get_unlocked_ids().size()))
+	var cloud: Dictionary = SteamBridge.cloud_status()
+	check(bool(cloud.get("autosave", false)) and not bool(cloud.get("available", true)) and str(cloud.get("mode", "")) == "offline", "Cloud-Hinweis ist im Offline-Modus korrekt")
+	SteamBridge.reset()
+	check(SteamBridge.get_unlocked_ids().is_empty() and SteamBridge.get_pending_achievements().is_empty(), "Steam-Adapter lässt sich für einen neuen Lauf zurücksetzen")
+
+	# Spielstand meldet Erfolge an Steam weiter (offline vorgemerkt)
+	SaveManager.reset_progress()
+	SteamBridge.reset()
+	var comp_res: Dictionary = SaveManager.complete_planet("baumwollball", {"elapsed_time": 30.0, "brands_created": 0, "max_combo": 2}, {"total": 120, "stars": 3})
+	check(SteamBridge.is_unlocked("FIRST_PLANET") and SteamBridge.is_unlocked("NO_BRAND"), "Abschluss über den Spielstand schaltet Erfolge frei")
+	check((comp_res.get("achievements_new", []) as Array).has("FIRST_PLANET"), "Abschluss meldet neue Erfolge zurück", str(comp_res.get("achievements_new", [])))
+	SaveManager.reset_progress()
+	SaveManager.add_buttons(5000)
+	for tier in range(1, 6):
+		SaveManager.buy_upgrade(tier)
+	check(SaveManager.get_tier() == 5 and SteamBridge.is_unlocked("FLEET_ADMIRAL"), "Kauf der Orbitflotte schaltet FLEET_ADMIRAL frei")
+	SteamBridge.reset()
+	SaveManager.reset_progress()
+	Settings.reset_defaults()
+	Coop.reset_lobby(0, "")
+

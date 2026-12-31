@@ -172,6 +172,7 @@ func buy_upgrade(tier: int) -> bool:
 	data["buttons"] = get_buttons() - cost
 	data["upgrade_tier"] = tier
 	save_game()
+	SteamBridge.evaluate_achievements(SteamBridge.context_from_save(data))
 	return true
 
 
@@ -212,11 +213,18 @@ func complete_planet(planet_id: String, summary: Dictionary, payout: Dictionary)
 	totals["protests"] = int(totals.get("protests", 0)) + int(summary.get("protesters_scattered", 0))
 	save_game()
 
+	var achievements_new: Array = SteamBridge.evaluate_achievements(SteamBridge.context_from_completion({
+		"planet_id": planet_id,
+		"brands_created": int(summary.get("brands_created", 0)),
+		"max_combo": int(summary.get("max_combo", 1))
+	}, data))
+
 	return {
 		"first_clear": first_clear,
 		"new_best": new_best,
 		"unlocked_planet": unlocked_planet,
-		"total_buttons": get_buttons()
+		"total_buttons": get_buttons(),
+		"achievements_new": achievements_new
 	}
 
 
