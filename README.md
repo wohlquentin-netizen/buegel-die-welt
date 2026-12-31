@@ -15,14 +15,18 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 
 ## Aktueller Stand
 
-**Etappe 1 – Ein Planet, ein Eisen, Windows-Download**
+**Etappe 2 – Planeten, Stoffe und Werkstatt**
 
-- 3D-Weltraum mit zerknittertem Baumwollball, Faltenbergen und Atmosphäre
-- Bügeln mit der linken Maustaste, Temperatur, Dampfstoß (rechte Maustaste), Combo
+- 3D-Weltraum mit zerknitterten Planeten, Faltenbergen und Atmosphäre
+- Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
+- Planetenauswahl mit Freischaltung, Bestzeiten und Sternen
+- Werkstatt mit sechs Stufen: Reisebügeleisen, Dampfbügeleisen, Dampf-Koloss, Bügelroboter, Dampfwalze, Orbitflotte
+- Bügelroboter und Orbitflotte bügeln automatisch mit; Kauf auch mitten im Spiel (Taste B)
+- Bügeln mit linker Maustaste, Temperatur, Dampfstoß (rechte Maustaste), Combo
 - Hauptmenü, HUD, Pause, Einstellungen, Hilfe, Speichern, Ergebnisanzeige
-- Automatischer Windows-Build als ZIP (GitHub Actions)
+- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-2`
 
-Die nächsten Etappen (Planeten & Werkstatt, Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
+Die nächsten Etappen (Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
 
 ## Steuerung
 

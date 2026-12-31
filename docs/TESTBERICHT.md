@@ -1,6 +1,6 @@
 # Testbericht – Bügel die Welt
 
-Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 1 (31.12.2026).
+Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 2 (31.12.2026).
 
 ## Etappe 1 – Ein Planet, ein Eisen, Windows-Download
 
@@ -44,3 +44,23 @@ Dabei gefunden und behoben:
 - **Andere Auflösungen/Seitenverhältnisse:** Sichtprüfung nur bei 1280 × 720. Das Layout ist auf Skalierung ausgelegt, aber nicht auf jedem Monitor geprüft.
 - **Echte Grafikleistung:** Der Testrenderer war Software (llvmpipe), keine echte Grafikkarte.
 - **Steam und Online-Koop:** Absichtlich noch nicht enthalten (Etappen 5/6 bzw. 6).
+
+## Etappe 2 – Planeten, Stoffe und Werkstatt
+
+### Automatische Tests
+
+- Testsuite `tests/test_runner.tscn`: **127 bestanden, 0 fehlgeschlagen** – im Headless-Modus und mit echtem OpenGL-Renderer (Xvfb + Mesa llvmpipe).
+- Neu in Etappe 2 geprüft: Planetenauswahl öffnet und schließt, gesperrter Planet startet nicht, Werkstatt öffnet aus dem Menü, Kauf ohne Knöpfe scheitert, Kauf zieht Kosten ab und bleibt in der Werkstatt, gekauftes Eisen ist im Level aktiv (Name und Modell), Bügelroboter (2 Roboter) glätten selbstständig und erhöhen den Fortschritt, Orbitflotte erscheint mit 4 Robotern und 5 Schiffen und bügelt aus dem Orbit, Kauf mitten im Spiel wertet das Eisen sofort auf.
+- Ein beim Testlauf gefundener Fehler wurde behoben: Das Eisenmodell im Level hieß noch „Bügeleisen“ statt des gekauften Modells; jetzt wird der Name beim Start und beim Upgrade gesetzt. Außerdem verursachte ein fokussierter „FERTIG“-Knopf nach dem Werkstatt-Neubau zwei `grab_focus`-Fehlermeldungen; behoben.
+
+### Sichtprüfung mit Screenshots (1280 × 720, echter Renderer)
+
+Angesehen: Hauptmenü mit neuen Knöpfen (Planet wählen, Werkstatt), Planetenauswahl mit sechs Karten (fünf gesperrt, Baumwollball frei), Werkstatt mit Stufenliste und Detailkarte, laufendes Spiel mit Orbitflotte (4 Roboter, 5 Schiffe, HUD-Hinweis „4 Bügelroboter + 5 Orbit-Schiffe aktiv“).
+
+Dabei gefunden und behoben: Die Symbole ✓ und ★ in der Stufenliste wurden von den Schriften nicht dargestellt (Ersatzkästchen) → durch die Wörter „GEKAUFT“ und „AKTIV“ ersetzt.
+
+### Was in Etappe 2 nicht geprüft werden konnte
+
+- **Echte Klicks mit der Maus:** Die Menüs wurden über ihre Methoden geöffnet und Käufe über die Kaufmethode ausgelöst; kein Mensch hat mit der Maus durch die Menüs geklickt.
+- **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, Ton mit Ohren, echte Grafikkarte, andere Auflösungen. Details stehen bei Etappe 1.
+- **Automatik-Balance:** Roboter und Orbitflotte wurden auf Funktion und Fortschritt getestet, aber nicht auf Spielgefühl oder Spielzeit ausbalanciert – das braucht echte Spielrunden.

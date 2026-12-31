@@ -23,11 +23,11 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] Tests: Daten, Glättung, Speichern, Szenenstart, Windows-Export
 
 ### Etappe 2 – Planeten, Stoffe und Werkstatt
-- [ ] Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
-- [ ] Planetenauswahl mit Freischaltung, Bestzeiten und Sternen
-- [ ] Werkstatt mit sechs Stufen: Reisebügeleisen → Dampfbügeleisen → Dampf-Koloss → Bügelroboter → Dampfwalze → Orbitflotte
-- [ ] Upgrades wirken sichtbar und spielerisch: Fläche, Dampf, Automatik-Roboter, Orbit-Bügelstrahlen
-- [ ] Tests: Freischaltung, Kauflogik, Upgrades, Autos, Belohnungen
+- [x] Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
+- [x] Planetenauswahl mit Freischaltung, Bestzeiten und Sternen
+- [x] Werkstatt mit sechs Stufen: Reisebügeleisen → Dampfbügeleisen → Dampf-Koloss → Bügelroboter → Dampfwalze → Orbitflotte
+- [x] Upgrades wirken sichtbar und spielerisch: Fläche, Dampf, Automatik-Roboter, Orbit-Bügelstrahlen
+- [x] Tests: Freischaltung, Kauflogik, Upgrades, Autos, Belohnungen
 
 ### Etappe 3 – Chaos
 - [ ] Brandflecken: Überhitzen brennt Löcher in den Stoff; Dampfstoß reinigt

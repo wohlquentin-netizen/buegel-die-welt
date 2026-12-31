@@ -58,6 +58,7 @@ func _run_all() -> void:
 	_test_settings_and_audio()
 	await _test_planet_mesh()
 	await _test_iron_tool()
+	await _test_etappe2()
 	await _test_main_flow()
 
 	_finish_cleanup()
@@ -242,6 +243,86 @@ func _test_iron_tool() -> void:
 		tool.spin_roller(0.016, 4.0)
 		tool.queue_free()
 	await get_tree().process_frame
+
+
+func _test_etappe2() -> void:
+	print("- Etappe 2: Planetenauswahl, Werkstatt, Automatik")
+	SaveManager.reset_progress()
+	var scene: PackedScene = load(MAIN_SCENE)
+	if scene == null:
+		return
+	var main: Node = scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	main.open_planets()
+	await get_tree().process_frame
+	check(main.active_modal == "planets", "Planetenauswahl öffnet aus dem Menü")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "", "Planetenauswahl schließt")
+	main.start_planet("leinen_luna")
+	await get_tree().process_frame
+	check(main.app_state == "menu", "Gesperrter Planet startet nicht")
+	main.open_workshop()
+	await get_tree().process_frame
+	check(main.active_modal == "workshop", "Werkstatt öffnet aus dem Menü")
+	check(not main.buy_workshop_tier(1), "Kauf ohne Knöpfe scheitert")
+	check(SaveManager.get_tier() == 0, "Stufe bleibt nach fehlgeschlagenem Kauf")
+	SaveManager.add_buttons(600)
+	main.open_workshop()
+	await get_tree().process_frame
+	check(main.buy_workshop_tier(1), "Dampfbügeleisen in der Werkstatt kaufbar")
+	check(SaveManager.get_tier() == 1 and SaveManager.get_buttons() == 510, "Werkstatt-Kauf zieht Kosten ab")
+	check(main.active_modal == "workshop", "Werkstatt bleibt nach Kauf offen")
+	main.close_modal()
+	await get_tree().process_frame
+	check(main.active_modal == "", "Werkstatt schließt zurück ins Menü")
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	check(str(main.world.upgrade.get("id", "")) == "dampf", "Gekauftes Eisen ist im Level aktiv")
+	check(str(main.world.iron.name).contains("Dampfbügeleisen"), "Eisenmodell zeigt die neue Stufe")
+	main.show_main_menu()
+	await get_tree().process_frame
+	SaveManager.add_buttons(2000)
+	check(SaveManager.buy_upgrade(2), "Stufe 3 kaufbar")
+	check(SaveManager.buy_upgrade(3), "Stufe 4 kaufbar")
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	var world = main.world
+	check(world.robot_nodes.size() == 2, "Bügelroboter erscheinen im Level")
+	check(world.ship_nodes.is_empty(), "Noch keine Orbit-Schiffe auf Stufe 4")
+	for _i in 40:
+		world._update_auto_workers(0.1)
+	check(float(world.stats.get("auto_smoothed", 0.0)) > 0.0, "Bügelroboter glätten selbstständig")
+	check(world.planet.get_progress() > 0.0, "Automatik erhöht den Fortschritt")
+	check(bool(world.get_hud_snapshot().get("auto_enabled", false)), "HUD meldet Automatik als aktiv")
+	main.show_main_menu()
+	await get_tree().process_frame
+	SaveManager.add_buttons(5000)
+	check(SaveManager.buy_upgrade(4), "Stufe 5 kaufbar")
+	check(SaveManager.buy_upgrade(5), "Stufe 6 kaufbar")
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	check(world.robot_nodes.size() == 4 and world.ship_nodes.size() == 5, "Orbitflotte bringt 4 Roboter und 5 Schiffe")
+	check(str(world.upgrade.get("id", "")) == "orbitflotte", "Orbitflotte ist aktiv")
+	for _i in 45:
+		world._update_auto_workers(0.1)
+	check(str(world.get_hud_snapshot().get("upgrade_name", "")) == "Orbitflotte", "HUD zeigt die Orbitflotte")
+	check(float(world.stats.get("auto_smoothed", 0.0)) > 0.0, "Orbitflotte bügelt aus dem Orbit")
+	main.show_main_menu()
+	await get_tree().process_frame
+	SaveManager.reset_progress()
+	SaveManager.add_buttons(100)
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	check(main.buy_workshop_tier(1), "Kauf mitten im Spiel möglich")
+	check(int(world.upgrade.get("tier", 0)) == 1, "Eisen wird mitten im Spiel aufgewertet")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.queue_free()
+	await get_tree().process_frame
+	SaveManager.reset_progress()
 
 
 func _test_main_flow() -> void:

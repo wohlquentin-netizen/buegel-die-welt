@@ -88,6 +88,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if key_event.keycode == KEY_SPACE and app_state == "playing" and active_modal == "":
 				world.call("request_wind")
+			if key_event.keycode == KEY_B and app_state == "playing" and active_modal == "":
+				open_workshop()
+				get_viewport().set_input_as_handled()
+				return
 	if app_state == "playing" and active_modal == "":
 		world.forward_input(event)
 
@@ -96,6 +100,10 @@ func _on_escape() -> void:
 	if active_modal == "settings":
 		close_modal()
 	elif active_modal == "help":
+		close_modal()
+	elif active_modal == "planets":
+		close_modal()
+	elif active_modal == "workshop":
 		close_modal()
 	elif active_modal == "pause":
 		_resume_from_pause()
@@ -176,7 +184,7 @@ func _build_menu() -> void:
 	menu_root.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 6)
 	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.custom_minimum_size = Vector2(580, 0)
@@ -188,13 +196,13 @@ func _build_menu() -> void:
 	var title_box := VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", -18)
 	col.add_child(title_box)
-	var title_a := UiKit.make_title("BÜGEL", 96, UiKit.CREAM, HORIZONTAL_ALIGNMENT_LEFT, 16, UiKit.INK)
+	var title_a := UiKit.make_title("BÜGEL", 84, UiKit.CREAM, HORIZONTAL_ALIGNMENT_LEFT, 15, UiKit.INK)
 	title_box.add_child(title_a)
-	var title_b := UiKit.make_title("DIE WELT", 96, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, 16, UiKit.INK)
+	var title_b := UiKit.make_title("DIE WELT", 84, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, 15, UiKit.INK)
 	title_b.rotation_degrees = -1.5
 	title_box.add_child(title_b)
 
-	var subtitle := UiKit.make_label(str(meta.get("subtitle", "Ein Planet. Viele Falten. Zu wenig Geduld.")), 23, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_LEFT, false, 6, UiKit.INK)
+	var subtitle := UiKit.make_label(str(meta.get("subtitle", "Ein Planet. Viele Falten. Zu wenig Geduld.")), 21, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_LEFT, false, 6, UiKit.INK)
 	col.add_child(subtitle)
 
 	var chips := UiKit.make_hbox(8)
@@ -206,25 +214,33 @@ func _build_menu() -> void:
 	col.add_child(UiKit.make_spacer(0, 8))
 
 	var buttons := VBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 10)
+	buttons.add_theme_constant_override("separation", 8)
 	buttons.custom_minimum_size = Vector2(372, 0)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(buttons)
 
 	var start_text := "WEITERBÜGELN" if SaveManager.has_progress() else "PLANET BÜGELN"
-	var start_btn := UiKit.make_button(start_text, "primary", Vector2(372, 62), 27)
+	var start_btn := UiKit.make_button(start_text, "primary", Vector2(372, 58), 26)
 	start_btn.pressed.connect(func() -> void: start_planet(SaveManager.get_last_planet()))
 	buttons.add_child(start_btn)
 
-	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(372, 50), 21)
+	var planets_btn := UiKit.make_button("PLANET WÄHLEN", "sky", Vector2(372, 48), 20)
+	planets_btn.pressed.connect(open_planets)
+	buttons.add_child(planets_btn)
+
+	var workshop_btn := UiKit.make_button("WERKSTATT  ·  %s KNÖPFE" % UiKit.format_number(SaveManager.get_buttons()), "yellow", Vector2(372, 48), 20)
+	workshop_btn.pressed.connect(func() -> void: open_workshop())
+	buttons.add_child(workshop_btn)
+
+	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(372, 44), 19)
 	settings_btn.pressed.connect(func() -> void: open_settings(false))
 	buttons.add_child(settings_btn)
 
-	var help_btn := UiKit.make_button("SO GEHT'S", "secondary", Vector2(372, 50), 21)
+	var help_btn := UiKit.make_button("SO GEHT'S", "secondary", Vector2(372, 44), 19)
 	help_btn.pressed.connect(open_help)
 	buttons.add_child(help_btn)
 
-	var quit_btn := UiKit.make_button("BEENDEN", "ghost", Vector2(372, 42), 18)
+	var quit_btn := UiKit.make_button("BEENDEN", "ghost", Vector2(372, 38), 17)
 	quit_btn.pressed.connect(func() -> void: get_tree().quit())
 	buttons.add_child(quit_btn)
 
@@ -325,11 +341,51 @@ func close_modal() -> void:
 		_settings_return_to_pause = false
 		open_pause()
 		return
+	var was_workshop := active_modal == "workshop"
 	_clear_overlay()
 	active_modal = ""
 	_sync_world_state()
+	if was_workshop and app_state == "result" and not _last_summary.is_empty():
+		active_modal = "result"
+		_show_result_overlay(_last_summary)
+		return
 	if app_state == "menu":
 		get_viewport().gui_release_focus()
+
+
+# ---------------------------------------------------------------------------
+# Planetenauswahl & Werkstatt
+# ---------------------------------------------------------------------------
+
+func open_planets() -> void:
+	if app_state != "menu" and not (app_state == "playing" and active_modal != ""):
+		return
+	active_modal = "planets"
+	_sync_world_state()
+	var center := _begin_overlay(0.84)
+	MenuScreens.build_planet_select(center, self)
+
+
+func open_workshop(selected_tier: int = -1) -> void:
+	if app_state != "menu" and app_state != "playing" and app_state != "result":
+		return
+	active_modal = "workshop"
+	_sync_world_state()
+	var center := _begin_overlay(0.84)
+	MenuScreens.build_workshop(center, self, selected_tier)
+
+
+func buy_workshop_tier(tier: int) -> bool:
+	if not SaveManager.buy_upgrade(tier):
+		AudioManager.play_sfx("deny")
+		return false
+	AudioManager.play_sfx("buy")
+	if world != null:
+		world.call("apply_upgrade")
+	if app_state == "playing":
+		hud.update_snapshot(world.get_hud_snapshot())
+	open_workshop(tier)
+	return true
 
 
 func open_pause() -> void:
@@ -348,16 +404,19 @@ func open_pause() -> void:
 	var planet_name := str(GameData.get_planet(world.planet_id).get("name", ""))
 	v.add_child(UiKit.make_label("„%s“ wartet. Die Falten bleiben, wo sie sind." % planet_name, 18, UiKit.CREAM, "body", HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(UiKit.make_spacer(0, 4))
-	var resume_btn := UiKit.make_button("WEITERBÜGELN", "primary", Vector2(420, 56), 24)
+	var resume_btn := UiKit.make_button("WEITERBÜGELN", "primary", Vector2(420, 54), 23)
 	resume_btn.pressed.connect(_resume_from_pause)
 	v.add_child(resume_btn)
-	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(420, 50), 20)
+	var workshop_btn := UiKit.make_button("WERKSTATT  ·  %s KNÖPFE" % UiKit.format_number(SaveManager.get_buttons()), "yellow", Vector2(420, 48), 19)
+	workshop_btn.pressed.connect(func() -> void: open_workshop())
+	v.add_child(workshop_btn)
+	var settings_btn := UiKit.make_button("EINSTELLUNGEN", "secondary", Vector2(420, 46), 19)
 	settings_btn.pressed.connect(func() -> void: open_settings(true))
 	v.add_child(settings_btn)
-	var restart_btn := UiKit.make_button("NOCHMAL VON VORN", "secondary", Vector2(420, 50), 20)
+	var restart_btn := UiKit.make_button("NOCHMAL VON VORN", "secondary", Vector2(420, 46), 19)
 	restart_btn.pressed.connect(func() -> void: start_planet(str(world.planet_id)))
 	v.add_child(restart_btn)
-	var menu_btn := UiKit.make_button("ZUM HAUPTMENÜ", "ghost", Vector2(420, 44), 18)
+	var menu_btn := UiKit.make_button("ZUM HAUPTMENÜ", "ghost", Vector2(420, 40), 17)
 	menu_btn.pressed.connect(show_main_menu)
 	v.add_child(menu_btn)
 	resume_btn.call_deferred("grab_focus")
@@ -657,10 +716,13 @@ func _show_result_overlay(summary: Dictionary) -> void:
 	var foot := UiKit.make_hbox(10)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(foot)
-	var again_btn := UiKit.make_button("NOCHMAL BÜGELN", "secondary", Vector2(260, 52), 21)
+	var again_btn := UiKit.make_button("NOCHMAL BÜGELN", "secondary", Vector2(230, 50), 19)
 	again_btn.pressed.connect(func() -> void: start_planet(planet_id))
 	foot.add_child(again_btn)
-	var menu_btn := UiKit.make_button("HAUPTMENÜ", "primary", Vector2(260, 52), 22)
+	var shop_btn := UiKit.make_button("WERKSTATT", "yellow", Vector2(190, 50), 19)
+	shop_btn.pressed.connect(func() -> void: open_workshop())
+	foot.add_child(shop_btn)
+	var menu_btn := UiKit.make_button("HAUPTMENÜ", "primary", Vector2(220, 50), 20)
 	menu_btn.pressed.connect(show_main_menu)
 	foot.add_child(menu_btn)
 	again_btn.call_deferred("grab_focus")

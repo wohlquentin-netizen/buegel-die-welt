@@ -103,6 +103,15 @@ var _capture_delay := 0.3
 var _capture_timer := 0.0
 var _progress_capture_flags: Dictionary = {}
 
+# Automatik (Etappe 2): Bügelroboter und Orbitflotte
+var robot_nodes: Array = []
+var ship_nodes: Array = []
+var ship_timer := 0.0
+var _orbit_time := 0.0
+var _helper_announce_timer := 0.0
+var _robot_announced := false
+var _orbit_announced := false
+
 
 func _ready() -> void:
 	cfg_c = GameData.constants()
@@ -407,6 +416,7 @@ func start_level(planet_data: Dictionary) -> void:
 	_update_camera(0.0, true)
 
 	iron.configure(int(upgrade.get("tier", 0)))
+	iron.name = "Bügeleisen (%s)" % str(upgrade.get("name", "Reisebügeleisen"))
 	iron.visible = false
 	iron.set_heat(0.0, _safe_temp() / float(cfg_c.get("heat_max", 100.0)))
 	cursor_ring.visible = false
@@ -501,11 +511,178 @@ func _capture_into_cleanup() -> void:
 
 
 func _init_level_systems() -> void:
-	pass
+	_build_helper_nodes()
 
 
 func _clear_level_systems() -> void:
-	pass
+	for r in robot_nodes:
+		if r is Dictionary:
+			var node: Variant = (r as Dictionary).get("node")
+			if node != null and is_instance_valid(node):
+				(node as Node).queue_free()
+	robot_nodes.clear()
+	for s in ship_nodes:
+		if s != null and is_instance_valid(s):
+			(s as Node).queue_free()
+	ship_nodes.clear()
+	if effects_root != null:
+		for c in effects_root.get_children():
+			if str(c.name).begins_with("Bügelstrahl"):
+				c.queue_free()
+
+
+func apply_upgrade() -> void:
+	upgrade = SaveManager.get_current_upgrade()
+	if iron != null:
+		iron.configure(int(upgrade.get("tier", 0)))
+		iron.name = "Bügeleisen (%s)" % str(upgrade.get("name", "Reisebügeleisen"))
+	if mode == MODE_PLAY:
+		steam = minf(steam, float(upgrade.get("steam_capacity", 80.0)))
+		_clear_level_systems()
+		_build_helper_nodes()
+
+
+func _helper_material(color: Color, metallic: float = 0.2, roughness: float = 0.4) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = metallic
+	m.roughness = roughness
+	return m
+
+
+func _make_robot_model() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Bügelroboter"
+	var body_mat := _helper_material(UiKit.CREAM, 0.4, 0.3)
+	var dark_mat := _helper_material(Color(0.14, 0.2, 0.4), 0.6, 0.3)
+	var glow_mat := _helper_material(Color(0.4, 0.95, 1.0), 0.0, 0.2)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(0.3, 0.9, 1.0)
+	glow_mat.emission_energy_multiplier = 1.8
+	var body := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.115
+	sm.height = 0.23
+	sm.radial_segments = 16
+	sm.rings = 8
+	body.mesh = sm
+	body.material_override = body_mat
+	body.position = Vector3(0, 0.09, 0)
+	root.add_child(body)
+	var sole := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.26, 0.045, 0.17)
+	sole.mesh = bm
+	sole.material_override = dark_mat
+	sole.position = Vector3(0, -0.01, 0)
+	root.add_child(sole)
+	var eye := MeshInstance3D.new()
+	var es := SphereMesh.new()
+	es.radius = 0.035
+	es.height = 0.07
+	es.radial_segments = 10
+	es.rings = 5
+	eye.mesh = es
+	eye.material_override = glow_mat
+	eye.position = Vector3(0.095, 0.13, 0)
+	root.add_child(eye)
+	var ant := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.008
+	cm.bottom_radius = 0.008
+	cm.height = 0.12
+	cm.radial_segments = 6
+	ant.mesh = cm
+	ant.material_override = dark_mat
+	ant.position = Vector3(-0.02, 0.27, 0)
+	root.add_child(ant)
+	root.scale = Vector3.ONE * 1.15
+	return root
+
+
+func _make_ship_model(color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Orbit-Schiff"
+	var hull := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.055
+	cm.bottom_radius = 0.02
+	cm.height = 0.22
+	cm.radial_segments = 10
+	hull.mesh = cm
+	hull.material_override = _helper_material(UiKit.CREAM, 0.55, 0.25)
+	hull.rotation_degrees = Vector3(0, 0, 90)
+	root.add_child(hull)
+	var wing := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.1, 0.02, 0.24)
+	wing.mesh = bm
+	wing.material_override = _helper_material(color, 0.5, 0.3)
+	wing.position = Vector3(-0.02, 0, 0)
+	root.add_child(wing)
+	var glow := MeshInstance3D.new()
+	var gs := SphereMesh.new()
+	gs.radius = 0.045
+	gs.height = 0.09
+	gs.radial_segments = 10
+	gs.rings = 5
+	glow.mesh = gs
+	var gm := _helper_material(Color(1.0, 0.85, 0.45, 1.0), 0.0, 0.2)
+	gm.emission_enabled = true
+	gm.emission = UiKit.YELLOW
+	gm.emission_energy_multiplier = 2.2
+	glow.material_override = gm
+	glow.position = Vector3(-0.13, 0, 0)
+	root.add_child(glow)
+	root.scale = Vector3.ONE * 1.6
+	return root
+
+
+func _build_helper_nodes() -> void:
+	robot_nodes.clear()
+	ship_nodes.clear()
+	_robot_announced = false
+	_orbit_announced = false
+	if planet == null or mode != MODE_PLAY:
+		return
+	var robots := int(upgrade.get("auto_robots", 0))
+	for i in robots:
+		var node := _make_robot_model()
+		add_child(node)
+		var start_dir := _random_unit(rng)
+		robot_nodes.append({
+			"node": node,
+			"dir": start_dir,
+			"target": start_dir,
+			"timer": float(upgrade.get("auto_cycle", 1.8)) * (0.55 + 0.45 * float(i) / float(maxi(1, robots)))
+		})
+	var ships := int(upgrade.get("orbit_ships", 0))
+	var ship_colors := [UiKit.YELLOW, UiKit.SKY, UiKit.CORAL, UiKit.MINT, UiKit.LILAC]
+	for i in ships:
+		var ship_node := _make_ship_model(ship_colors[i % ship_colors.size()])
+		add_child(ship_node)
+		ship_nodes.append(ship_node)
+	ship_timer = float(upgrade.get("orbit_interval", 2.7))
+	_helper_announce_timer = 1.4
+	if mode == MODE_PLAY:
+		_place_ships(0.0)
+
+
+func _place_ships(delta: float) -> void:
+	if ship_nodes.is_empty() or planet == null:
+		return
+	_orbit_time += delta
+	var base_r := planet.radius * planet.scale.x
+	var orbit_r := base_r * 1.95
+	for i in ship_nodes.size():
+		var ship: Node3D = ship_nodes[i]
+		if ship == null or not is_instance_valid(ship):
+			continue
+		var a := _orbit_time * 1.25 + TAU * float(i) / float(ship_nodes.size())
+		var local := Vector3(cos(a) * orbit_r, sin(a * 0.5 + float(i)) * orbit_r * 0.16, sin(a) * orbit_r)
+		ship.position = planet.to_global(local)
+		ship.look_at(planet.global_position, Vector3.UP)
+		ship.rotate_object_local(Vector3.UP, -PI * 0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -744,8 +921,109 @@ func _update_timelapse_capture(_delta: float) -> void:
 	pass
 
 
-func _update_auto_workers(_delta: float) -> void:
-	pass
+func _update_auto_workers(delta: float) -> void:
+	if planet == null or mode != MODE_PLAY:
+		return
+	var fabric_mult := float(fabric.get("smooth_mult", 1.0))
+	var cycle := maxf(0.2, float(upgrade.get("auto_cycle", 1.8)))
+	var auto_radius := deg_to_rad(float(upgrade.get("auto_radius_deg", 10.0)))
+	var auto_amount := float(upgrade.get("auto_power", 0.0)) * cycle * fabric_mult * 0.9
+	for r in robot_nodes:
+		var rec: Dictionary = r
+		var node: Node3D = rec.get("node")
+		if node == null or not is_instance_valid(node):
+			continue
+		var dir: Vector3 = rec.get("dir", Vector3.UP)
+		var target: Vector3 = rec.get("target", Vector3.UP)
+		dir = dir.slerp(target, clampf(1.0 - exp(-2.6 * delta), 0.0, 1.0)).normalized()
+		rec["dir"] = dir
+		var local_r := planet.get_local_radius(dir) + 0.15
+		var world_pos := planet.to_global(dir * local_r)
+		node.position = world_pos
+		var basis := _tangent_basis(dir)
+		node.transform = Transform3D(basis.scaled(Vector3.ONE * 1.15), world_pos)
+		var timer := float(rec.get("timer", 1.0)) - delta
+		if timer <= 0.0:
+			timer = cycle
+			if auto_amount > 0.0 and not planet.is_complete():
+				var reduced := planet.smooth_area(target, auto_radius, auto_amount, 0.28)
+				if reduced > 0.0:
+					stats["auto_smoothed"] = float(stats.get("auto_smoothed", 0.0)) + reduced
+					_robot_announced = true
+			var next_dir := planet.pick_unsmoothed_dir(rng)
+			rec["target"] = next_dir
+		rec["timer"] = timer
+
+	if not ship_nodes.is_empty():
+		_place_ships(delta)
+		var interval := maxf(0.5, float(upgrade.get("orbit_interval", 2.7)))
+		ship_timer -= delta
+		if ship_timer <= 0.0:
+			ship_timer = interval
+			var ships := int(upgrade.get("orbit_ships", 0))
+			var orbit_radius := deg_to_rad(float(upgrade.get("orbit_radius_deg", 10.5)))
+			var orbit_amount := float(upgrade.get("orbit_power", 0.42)) * interval * fabric_mult * 0.7
+			if ships > 0 and orbit_amount > 0.0 and not planet.is_complete():
+				for k in ships:
+					var target_dir := planet.pick_unsmoothed_dir(rng)
+					var reduced := planet.smooth_area(target_dir, orbit_radius, orbit_amount, 0.35)
+					if reduced > 0.0:
+						stats["auto_smoothed"] = float(stats.get("auto_smoothed", 0.0)) + reduced
+					_orbit_announced = true
+					_spawn_orbit_beam(target_dir, k)
+				AudioManager.play_sfx("whoosh", 1.35, -4.0)
+				if _moment_ready("orbit_strike", 4.5):
+					_emit_moment("orbit_strike", "Bügelstrahl aus dem Orbit! Volltreffer, Falte.")
+
+	if _helper_announce_timer > 0.0:
+		_helper_announce_timer -= delta
+		if _helper_announce_timer <= 0.0:
+			if int(upgrade.get("orbit_ships", 0)) > 0:
+				_emit_moment("orbit_online", "Orbitflotte online! Achtung, Bügelstrahlen!")
+			elif int(upgrade.get("auto_robots", 0)) > 0:
+				_emit_moment("robot_online", "Bügelroboter an Bord! Sie kümmern sich um den Rest.")
+
+
+func _spawn_orbit_beam(target_dir: Vector3, ship_index: int) -> void:
+	if effects_root == null or planet == null or ship_nodes.is_empty():
+		return
+	var ship: Node3D = ship_nodes[ship_index % ship_nodes.size()]
+	if ship == null or not is_instance_valid(ship):
+		return
+	var from := ship.position
+	var surf := planet.to_global(target_dir * planet.get_local_radius(target_dir))
+	var beam := MeshInstance3D.new()
+	beam.name = "Bügelstrahl"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.035
+	cm.bottom_radius = 0.09
+	cm.height = 1.0
+	cm.radial_segments = 10
+	beam.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.9, 0.45, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = UiKit.YELLOW
+	mat.emission_energy_multiplier = 2.0
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effects_root.add_child(beam)
+	var mid := (from + surf) * 0.5
+	var dir := (surf - from)
+	var length := maxf(0.1, dir.length())
+	var up := dir.normalized()
+	var x := up.cross(Vector3.UP)
+	if x.length_squared() < 0.001:
+		x = up.cross(Vector3.RIGHT)
+	x = x.normalized()
+	var z := x.cross(up).normalized()
+	beam.transform = Transform3D(Basis(x, up * length, z), mid)
+	var tw := beam.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.32)
+	tw.tween_callback(beam.queue_free)
+	_spawn_puff_burst(surf + target_dir * 0.1, target_dir, 14, 1.4, 0.09, 0.7, Color(1.0, 0.92, 0.6, 0.7))
 
 
 func _update_chaos(_delta: float) -> void:
@@ -1271,8 +1549,12 @@ func get_hud_snapshot() -> Dictionary:
 		"tutorial_step": _current_tutorial_step(),
 		"tutorial_visible": Settings.show_tips and not bool(SaveManager.data.get("tutorial_done", false)) and mode == MODE_PLAY,
 		"first_iron_done": _first_iron_done,
-		"chaos_enabled": false,
-		"auto_enabled": false
+		"chaos_enabled": int(GameData.meta().get("etappe", 1)) >= 3,
+		"workshop_enabled": true,
+		"auto_enabled": not robot_nodes.is_empty() or not ship_nodes.is_empty(),
+		"auto_robots": robot_nodes.size(),
+		"orbit_ships": ship_nodes.size(),
+		"auto_smoothed": float(stats.get("auto_smoothed", 0.0))
 	}
 
 

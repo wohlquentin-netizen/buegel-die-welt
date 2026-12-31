@@ -2,9 +2,9 @@
   "meta": {
     "title": "Bügel die Welt",
     "subtitle": "Ein Planet. Viele Falten. Zu wenig Geduld.",
-    "version": "0.1.0",
-    "etappe": 1,
-    "stage_name": "Ein Planet, ein Eisen, Windows-Download"
+    "version": "0.2.0",
+    "etappe": 2,
+    "stage_name": "Planeten, Stoffe und Werkstatt"
   },
   "constants": {
     "complete_threshold": 0.92,
