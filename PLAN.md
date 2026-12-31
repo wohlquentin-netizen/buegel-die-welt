@@ -19,7 +19,7 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] 3D-Welt: Weltraum, zerknitterter Baumwollball mit Faltenbergen, Kamera, Eisen
 - [x] Kern: Linke Maustaste bügelt Falten weg, Fortschritt bis 100 %, Knöpfe, einfaches Ergebnis
 - [x] Hauptmenü, HUD, Einstellungen (Lautstärke, Maus, Vollbild), Speichern
-- [ ] GitHub Actions: bei jedem Push automatisch Windows-EXE als ZIP bauen und als Release + Artefakt bereitstellen
+- [x] GitHub Actions: bei jedem Push automatisch Windows-EXE als ZIP bauen und als Release + Artefakt bereitstellen
 - [x] Tests: Daten, Glättung, Speichern, Szenenstart, Windows-Export
 
 ### Etappe 2 – Planeten, Stoffe und Werkstatt

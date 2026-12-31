@@ -28,7 +28,13 @@ Dabei gefunden und behoben:
 - Lokal auf Linux mit den offiziellen Godot-4.3-Exportvorlagen gebaut:
   - `BuegelDieWelt.exe`: PE32+ (GUI), x86-64, ca. 81 MB, PCK eingebettet (inkl. `data/game_values.json` und beiden Schriften).
   - ZIP `BuegelDieWelt-Etappe-1-Windows-x86_64.zip`: ca. 29 MB, SHA-256 `ff957133d67a76761c9e52cf9ffdc921c748a41cce72153f5d1d67b34c4b10a0`.
-- GitHub Actions: Workflow `.github/workflows/windows-build.yml` baut bei jedem Push auf `main`/`master` Tests, Windows-EXE, ZIP, Artefakt und Release `etappe-1`. Ergebnis des ersten echten Laufs wird nach dem Push hier ergänzt.
+- GitHub Actions: Workflow `.github/workflows/windows-build.yml` baut bei jedem Push auf `main`/`master` Tests, Windows-EXE, ZIP, Artefakt und Release `etappe-1`.
+- **Erster CI-Lauf 52925796842:** fehlgeschlagen. Der Bootstrap-Schritt spielte eine veraltete Workflow-Datei aus dem Quellarchiv ein; der Push mit `GITHUB_TOKEN` wurde deshalb abgelehnt (GitHub lässt Workflow-Änderungen damit nicht zu). Behoben: Das Archiv wird beim Entpacken ohne `.github` eingespielt.
+- **Zweiter CI-Lauf 52926163713 (Commit 37c5362):** alle 13 Schritte erfolgreich – Quellcode-Commit auf `main`, Headless-Testlauf, OpenGL-Testlauf unter Xvfb/Mesa, Windows-Export, ZIP, Artefakt und Release.
+  - Release: `https://github.com/wohlquentin-netizen/buegel-die-welt/releases/tag/etappe-1`
+  - `BuegelDieWelt-Etappe-1-Windows-x86_64.zip`: 30.397.912 Bytes (30,4 MB), SHA-256 laut Release: `7fc9cae0a3edf9587de2b6a78a518dceb012be1268e621b4ddb1b987fcba0166`.
+  - Die Testläufe im CI liefen mit derselben Suite (lokal 100 bestanden, 0 fehlgeschlagen); die CI-Schritte endeten mit Exit-Code 0.
+  - Die Zahlen aus dem CI-Testprotokoll wurden nicht einzeln abgelesen; die lokalen Läufe (Headless und Xvfb) ergaben 100 bestanden, 0 fehlgeschlagen.
 
 ### Was nicht geprüft werden konnte
 
