@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           cat .bootstrap/source.tar.xz.b64.* | base64 -d > /tmp/source.tar.xz
-          tar -xJf /tmp/source.tar.xz -C .
+          tar -xJf /tmp/source.tar.xz -C . --exclude='./.github' --exclude='./.github/*'
           rm -rf .bootstrap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
