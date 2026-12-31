@@ -30,11 +30,11 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] Tests: Freischaltung, Kauflogik, Upgrades, Autos, Belohnungen
 
 ### Etappe 3 – Chaos
-- [ ] Brandflecken: Überhitzen brennt Löcher in den Stoff; Dampfstoß reinigt
-- [ ] Dampfwolken: fliegen den Planeten an, lassen ihn einlaufen und neue Falten wachsen; Windböe wehrt sie ab
-- [ ] Winzige protestierende Bewohner mit Schildern, Sprüchen, Flucht-Reaktionen und Aufgabe bei 100 %
-- [ ] HUD und Momente für Hitze, Dampf, Chaos, Wind und Protest
-- [ ] Tests: Brandrisiko, Reinigung, Wolken-Einschlag, Einlaufen, Windböe, Proteste
+- [x] Brandflecken: Überhitzen brennt Löcher in den Stoff; Dampfstoß reinigt
+- [x] Dampfwolken: fliegen den Planeten an, lassen ihn einlaufen und neue Falten wachsen; Windböe wehrt sie ab
+- [x] Winzige protestierende Bewohner mit Schildern, Sprüchen, Flucht-Reaktionen und Aufgabe bei 100 %
+- [x] HUD und Momente für Hitze, Dampf, Chaos, Wind und Protest
+- [x] Tests: Brandrisiko, Reinigung, Wolken-Einschlag, Einlaufen, Windböe, Proteste
 
 ### Etappe 4 – Streamer-taugliche Show
 - [ ] Witzige Momente und Ereignis-Feed, sofort lesbar

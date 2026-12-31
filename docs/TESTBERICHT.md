@@ -1,6 +1,6 @@
 # Testbericht – Bügel die Welt
 
-Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 2 (31.12.2026).
+Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 3 (31.12.2026).
 
 ## Etappe 1 – Ein Planet, ein Eisen, Windows-Download
 
@@ -64,3 +64,28 @@ Dabei gefunden und behoben: Die Symbole ✓ und ★ in der Stufenliste wurden vo
 - **Echte Klicks mit der Maus:** Die Menüs wurden über ihre Methoden geöffnet und Käufe über die Kaufmethode ausgelöst; kein Mensch hat mit der Maus durch die Menüs geklickt.
 - **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, Ton mit Ohren, echte Grafikkarte, andere Auflösungen. Details stehen bei Etappe 1.
 - **Automatik-Balance:** Roboter und Orbitflotte wurden auf Funktion und Fortschritt getestet, aber nicht auf Spielgefühl oder Spielzeit ausbalanciert – das braucht echte Spielrunden.
+
+## Etappe 2 – Windows-Build (GitHub Actions)
+
+- **CI-Lauf 52930638096 (Commit 55f9c64):** alle 13 Schritte erfolgreich – Quellcode-Commit auf `main`, Headless-Testlauf, OpenGL-Testlauf unter Xvfb/Mesa, Windows-Export, ZIP, Artefakt und Release.
+  - Release: `https://github.com/wohlquentin-netizen/buegel-die-welt/releases/tag/etappe-2`
+  - `BuegelDieWelt-Etappe-2-Windows-x86_64.zip`: 30.411.590 Bytes (30,4 MB), dazu `SHA256SUMS.txt`.
+  - Die Testläufe im CI nutzten dieselbe Suite wie lokal (127 bestanden, 0 fehlgeschlagen); die CI-Schritte endeten mit Exit-Code 0.
+
+## Etappe 3 – Chaos
+
+### Automatische Tests
+
+- Testsuite `tests/test_runner.tscn`: **172 bestanden, 0 fehlgeschlagen** – im Headless-Modus und mit echtem OpenGL-Renderer (Xvfb + Mesa llvmpipe).
+- Neu in Etappe 3 geprüft: Chaos ist aktiv und die Chaos-Anzeige sichtbar, Protestierende stehen auf dem Planeten, Überhitzen setzt einen Brandfleck und zählt ihn, Brandrisiko kühlt ohne Überhitzen ab, Dampfstoß reinigt den Fleck, senkt das Risiko und zählt die Reinigung, Dampfwolke startet und wird gezählt, HUD warnt vor naher Wolke, Wolke schlägt ein und zählt den Einschlag, Planet läuft ein (Schrumpfung) und bekommt neue Falten, Windböe pustet die Wolke weg und lädt nach, Windböe ohne Wolke meldet sich, Dampfstoß lässt eine Wolke platzen, Protestierende rufen Sprüche, Bügeln verscheucht sie, die Flucht wird gezählt und sie kehren zurück, HUD zeigt am Ende saubere Werte.
+- Spielwerte für Wolken-Takt, Nachfalten-Faktor und Protestierer-Anzahl stehen in `data/game_values.json` (Abschnitt `chaos`).
+
+### Sichtprüfung
+
+Angesehen (1280 × 720, echter Renderer): laufendes Spiel auf dem Baumwollball mit zwei Brandflecken (dunkle Flecken mit Glutrand), drei sichtbaren protestierenden Bewohnern mit Schildern („NEIN!“, „FALTEN!“, „PROTEST!“, „BERGE!“), einer großen Dampfwolke am oberen Rand, Chaos-Bericht im HUD (Brandflecken 2, Eingelaufen 0 %, Dampfwolken 1, Protestierende 6, Windböe BEREIT, Warnung „DAMPFWOLKE IM ANFLUG!“) und Momentkarte. Dabei war nichts zu beanstanden. Nicht als Screenshot geprüft: Windböe, Wolkeneinschlag, Fluchtreaktion und der Seide-Brandmoment (durch die Tests abgedeckt).
+
+### Was in Etappe 3 nicht geprüft werden konnte
+
+- **Spielgefühl und Balance:** Brandrisiko, Wolken-Takt, Schrumpfung und Protest-Sprüche wurden auf Funktion getestet, aber nicht in echten Spielrunden ausbalanciert.
+- **Ton mit Ohren:** Brand-, Wind-, Wolken- und Protestklänge sind vorhanden und werden ausgelöst, aber hier nicht angehört.
+- **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, echte Maus/Tastatur, echte Grafikkarte, andere Auflösungen.

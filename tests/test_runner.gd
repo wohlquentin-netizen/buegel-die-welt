@@ -59,6 +59,7 @@ func _run_all() -> void:
 	await _test_planet_mesh()
 	await _test_iron_tool()
 	await _test_etappe2()
+	await _test_etappe3()
 	await _test_main_flow()
 
 	_finish_cleanup()
@@ -318,6 +319,147 @@ func _test_etappe2() -> void:
 	await get_tree().process_frame
 	check(main.buy_workshop_tier(1), "Kauf mitten im Spiel möglich")
 	check(int(world.upgrade.get("tier", 0)) == 1, "Eisen wird mitten im Spiel aufgewertet")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.queue_free()
+	await get_tree().process_frame
+	SaveManager.reset_progress()
+
+
+func _test_etappe3() -> void:
+	print("- Etappe 3: Brandflecken, Dampfwolken, Wind, Protest")
+	SaveManager.reset_progress()
+	check(int(GameData.meta().get("etappe", 0)) >= 3, "Spielwerte stehen auf Etappe 3 oder höher")
+	var chaos := GameData.chaos_cfg()
+	check(int(chaos.get("protesters_count", 0)) >= 4, "Protestierer-Anzahl ist konfiguriert")
+	check(float(chaos.get("cloud_start_delay", 0.0)) > 0.0, "Wolken-Startverzögerung ist konfiguriert")
+	var scene: PackedScene = load(MAIN_SCENE)
+	if scene == null:
+		check(false, "Hauptszene lädt für Etappe 3")
+		return
+	var main: Node = scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	var world = main.world
+	check(world.chaos_enabled, "Chaos ist aktiv")
+	var snap: Dictionary = world.get_hud_snapshot()
+	check(bool(snap.get("chaos_enabled", false)), "HUD meldet Chaos als aktiv")
+	check(int(snap.get("protesters", 0)) == int(chaos.get("protesters_count", 6)), "Protestierende stehen auf dem Planeten")
+	check(bool(snap.get("wind_ready", false)), "Windböe ist am Anfang bereit")
+	main.hud.update_snapshot(snap)
+	check(main.hud._chaos_panel.visible, "Chaos-Anzeige ist sichtbar")
+
+	# Brandflecken durch Überhitzen
+	world.set_interactive(true)
+	world.has_hit = true
+	world.hit_dir = Vector3(0.2, 0.9, 0.4).normalized()
+	var safe: float = world._safe_temp()
+	world.brand_risk = 0.0
+	for _i in 40:
+		world.heat = safe + 32.0
+		var before_brands: int = int(world.planet.get_brand_count())
+		world._update_chaos_hot(0.05, true, false, safe, 100.0)
+		if world.planet.get_brand_count() > before_brands:
+			break
+	check(world.planet.get_brand_count() >= 1, "Überhitzen setzt einen Brandfleck")
+	check(int(world.stats.get("brands_created", 0)) >= 1, "Brandfleck wird gezählt")
+	check(str(world._last_moment.get("kind", "")) == "brand_new", "Moment für neuen Brandfleck erscheint", str(world._last_moment))
+	world.brand_risk = 0.8
+	world._update_chaos_hot(0.2, false, false, safe, 100.0)
+	check(world.brand_risk < 0.8, "Brandrisiko kühlt ohne Überhitzen ab")
+
+	# Reinigung mit Dampfstoß
+	var brand_dir: Vector3 = world.planet.brands[0]["dir"]
+	world.hit_dir = brand_dir
+	var risk_before_spray: float = world.brand_risk
+	world._moment_cooldowns.erase("brand_cleaned")
+	world._update_chaos_hot(0.05, false, true, safe, 100.0)
+	check(world.planet.get_brand_count() == 0, "Dampfstoß reinigt den Brandfleck")
+	check(int(world.stats.get("brands_cleaned", 0)) >= 1, "Reinigung wird gezählt")
+	check(str(world._last_moment.get("kind", "")) == "brand_cleaned", "Moment für gereinigten Fleck erscheint", str(world._last_moment))
+	check(world.brand_risk < risk_before_spray, "Dampfstoß senkt das Brandrisiko")
+
+	# Dampfwolke: Anflug, Warnung, Einschlag mit Falten und Schrumpfen
+	var smooth_dir := Vector3(0.3, 0.2, 0.9).normalized()
+	for _i in 12:
+		world.planet.smooth_area(smooth_dir, deg_to_rad(12.0), 0.35, 0.25)
+	var prog_before: float = world.planet.get_progress()
+	var scale_before: float = world.planet.scale.x
+	check(prog_before > 0.0, "Testfläche wurde vor dem Wolken-Test geglättet", str(prog_before))
+	world._spawn_cloud()
+	check(world.clouds.size() == 1, "Dampfwolke wird gestartet")
+	check(int(world.stats.get("clouds_spawned", 0)) == 1, "Wolke wird gezählt")
+	var cloud_dir: Vector3 = world.clouds[0]["dir"]
+	check(cloud_dir.angle_to(smooth_dir) < deg_to_rad(22.0), "Dampfwolke zielt auf geglättete Stelle", "%.1f Grad" % rad_to_deg(cloud_dir.angle_to(smooth_dir)))
+	world.clouds[0]["t"] = 0.7
+	check(bool(world.get_hud_snapshot().get("clouds_warning", false)), "HUD warnt vor naher Dampfwolke")
+	for _i in 30:
+		world._update_clouds(0.5)
+		if world.clouds.is_empty():
+			break
+	check(world.clouds.is_empty(), "Dampfwolke schlägt ein")
+	check(int(world.stats.get("clouds_hit", 0)) == 1, "Wolken-Einschlag wird gezählt")
+	check(absf(world.planet.scale.x - maxf(0.85, scale_before - 0.03)) < 0.001, "Planet läuft durch Wolke ein", str(world.planet.scale.x))
+	check(world.planet.get_progress() < prog_before, "Wolke drückt neue Falten in den Planeten", "%.4f -> %.4f" % [prog_before, world.planet.get_progress()])
+	check(str(world._last_moment.get("kind", "")) == "cloud_hit", "Moment für Wolken-Einschlag erscheint", str(world._last_moment))
+
+	# Windböe pustet Wolke weg
+	world._moment_cooldowns.erase("cloud_hit")
+	world._spawn_cloud()
+	check(world.clouds.size() == 1, "Zweite Dampfwolke ist unterwegs")
+	world.request_wind()
+	check(world.clouds.is_empty(), "Windböe pustet die Dampfwolke weg")
+	check(int(world.stats.get("clouds_blown", 0)) == 1, "Weggepustete Wolke wird gezählt")
+	check(str(world._last_moment.get("kind", "")) == "cloud_wind", "Moment für Windböe erscheint", str(world._last_moment))
+	check(not bool(world.get_hud_snapshot().get("wind_ready", true)), "Windböe lädt nach")
+	world.request_wind()
+	check(int(world.stats.get("clouds_blown", 0)) == 1, "Windböe ist während der Abklingzeit gesperrt")
+	for _i in 8:
+		world._update_chaos(0.5)
+	check(bool(world.get_hud_snapshot().get("wind_ready", false)), "Windböe ist nach der Abklingzeit wieder bereit")
+	world._moment_cooldowns.erase("no_cloud")
+	world.request_wind()
+	check(str(world._last_moment.get("kind", "")) == "no_cloud", "Windböe ohne Wolke meldet sich", str(world._last_moment))
+	for _i in 8:
+		world._update_chaos(0.5)
+
+	# Dampfstoß wehrt Wolke ab
+	world._spawn_cloud()
+	world.spraying = true
+	world.has_hit = true
+	world.hit_dir = world.clouds[0]["dir"]
+	world._update_clouds(0.05)
+	check(world.clouds.is_empty(), "Dampfstoß lässt Dampfwolke platzen")
+	check(int(world.stats.get("clouds_blown", 0)) == 2, "Abgewehrte Wolke wird gezählt")
+	world.spraying = false
+
+	# Protestierende: Spruch und Flucht
+	check(not world.protesters.is_empty(), "Protestierende sind unterwegs")
+	var prot: Dictionary = world.protesters[0]
+	world._moment_cooldowns.erase("protest_line")
+	world._protest_speak_timer = 0.0
+	world._update_protest_speech(0.05)
+	check(str(world._last_moment.get("kind", "")) == "protest_line", "Protestierer rufen einen Spruch", str(world._last_moment))
+	check(str(world._last_moment.get("text", "")).contains("„"), "Spruch wird in den Moment eingebaut")
+	var scatter_before := int(world.stats.get("protesters_scattered", 0))
+	world.pressing = true
+	world.has_hit = true
+	world.hit_dir = prot["dir"]
+	world._moment_cooldowns.erase("protest_scare")
+	world._update_protesters(0.1)
+	check(str(prot.get("state", "")) == "scatter", "Bügeln verscheucht Protestierende")
+	check(int(world.stats.get("protesters_scattered", 0)) == scatter_before + 1, "Flucht wird gezählt")
+	check(str(world._last_moment.get("kind", "")) == "protest_scare", "Moment für verscheuchte Proteste erscheint", str(world._last_moment))
+	world.pressing = false
+	for _i in 25:
+		world._update_protesters(0.1)
+	check(str(prot.get("state", "walk")) == "walk", "Protestierende kehren nach der Flucht zurück")
+	main.hud.update_snapshot(world.get_hud_snapshot())
+	check(main.hud._chaos_brands_value.text == "0", "HUD zeigt saubere Brandflecken-Anzahl")
+	check(main.hud._chaos_clouds_value.text == "0", "HUD zeigt keine aktive Dampfwolke")
 	main.show_main_menu()
 	await get_tree().process_frame
 	main.queue_free()

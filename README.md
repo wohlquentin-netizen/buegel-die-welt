@@ -15,16 +15,19 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 
 ## Aktueller Stand
 
-**Etappe 2 – Planeten, Stoffe und Werkstatt**
+**Etappe 3 – Chaos**
 
 - 3D-Weltraum mit zerknitterten Planeten, Faltenbergen und Atmosphäre
 - Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
 - Planetenauswahl mit Freischaltung, Bestzeiten und Sternen
 - Werkstatt mit sechs Stufen: Reisebügeleisen, Dampfbügeleisen, Dampf-Koloss, Bügelroboter, Dampfwalze, Orbitflotte
 - Bügelroboter und Orbitflotte bügeln automatisch mit; Kauf auch mitten im Spiel (Taste B)
+- Chaos: Überhitzen brennt Brandflecken in den Stoff, der Dampfstoß reinigt sie wieder
+- Dampfwolken fliegen den Planeten an, lassen ihn einlaufen und drücken neue Falten hinein; die Windböe (Leertaste) und der Dampfstoß wehren sie ab
+- Winzige protestierende Bewohner mit Schildern, Sprüchen und Fluchtreaktionen; bei 100 % geben sie auf
 - Bügeln mit linker Maustaste, Temperatur, Dampfstoß (rechte Maustaste), Combo
-- Hauptmenü, HUD, Pause, Einstellungen, Hilfe, Speichern, Ergebnisanzeige
-- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-2`
+- Hauptmenü, HUD mit Chaos-Anzeige, Pause, Einstellungen, Hilfe, Speichern, Ergebnisanzeige
+- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-3`
 
 Die nächsten Etappen (Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
 
@@ -33,10 +36,12 @@ Die nächsten Etappen (Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & St
 | Eingabe | Wirkung |
 | --- | --- |
 | Linke Maustaste halten | Bügeln |
-| Rechte Maustaste halten | Dampfstoß (kühlt, reinigt später Brandflecken) |
+| Rechte Maustaste halten | Dampfstoß (kühlt, reinigt Brandflecken, lässt Dampfwolken platzen) |
+| Leertaste | Windböe gegen Dampfwolken |
 | A / D oder Pfeiltasten | Kamera drehen |
 | Mittlere Maustaste ziehen | Kamera frei drehen |
 | Mausrad | Zoom |
+| B | Werkstatt öffnen |
 | Esc | Pause / Menü |
 | Tab | Streamer-Ansicht (ab Etappe 4) |
 

@@ -2,9 +2,9 @@
   "meta": {
     "title": "Bügel die Welt",
     "subtitle": "Ein Planet. Viele Falten. Zu wenig Geduld.",
-    "version": "0.2.0",
-    "etappe": 2,
-    "stage_name": "Planeten, Stoffe und Werkstatt"
+    "version": "0.3.0",
+    "etappe": 3,
+    "stage_name": "Chaos, Dampfwolken und Protest"
   },
   "constants": {
     "complete_threshold": 0.92,
@@ -442,6 +442,10 @@
     "brand_max_count": 14,
     "hot_warning_cooldown": 2.6,
     "steam_empty_cooldown": 2.2,
+    "cloud_start_delay": 18.0,
+    "cloud_interval_min": 16.0,
+    "cloud_interval_max": 26.0,
+    "cloud_rewrinkle_scale": 3.0,
     "cloud_spawn_radius": 7.4,
     "cloud_hover_offset": 0.45,
     "cloud_approach_time": 7.2,
@@ -462,6 +466,7 @@
     "protest_speak_interval": [3.6, 6.2],
     "protest_speak_duration": 2.7,
     "protest_scatter_moment_cooldown": 1.4,
+    "protesters_count": 6,
     "protest_count_shown": 6
   },
   "tutorial": {

@@ -112,6 +112,18 @@ var _helper_announce_timer := 0.0
 var _robot_announced := false
 var _orbit_announced := false
 
+# Chaos (Etappe 3): Brandflecken, Dampfwolken, Windböe, Protestierende
+var chaos_enabled := false
+var brand_risk := 0.0
+var clouds: Array = []
+var _cloud_timer := 0.0
+var _wind_cooldown := 0.0
+var _wind_total := 1.0
+var protesters: Array = []
+var _protest_speak_timer := 0.0
+var _protest_line_index := 0
+var _finish_cheer_done := false
+
 
 func _ready() -> void:
 	cfg_c = GameData.constants()
@@ -121,6 +133,7 @@ func _ready() -> void:
 	cfg_tutorial = GameData.tutorial_cfg()
 	cfg_timelapse = GameData.timelapse_cfg()
 	cfg_constants = cfg_c
+	chaos_enabled = int(GameData.meta().get("etappe", 1)) >= 3
 	_reset_stats()
 	_build_environment()
 	_build_camera()
@@ -423,6 +436,7 @@ func start_level(planet_data: Dictionary) -> void:
 	steam_particles.emitting = false
 	AudioManager.set_iron_loop(false)
 
+	_finish_cheer_done = false
 	_init_level_systems()
 	SaveManager.set_last_planet(planet_id)
 
@@ -512,6 +526,7 @@ func _capture_into_cleanup() -> void:
 
 func _init_level_systems() -> void:
 	_build_helper_nodes()
+	_setup_chaos()
 
 
 func _clear_level_systems() -> void:
@@ -525,6 +540,8 @@ func _clear_level_systems() -> void:
 		if s != null and is_instance_valid(s):
 			(s as Node).queue_free()
 	ship_nodes.clear()
+	_clear_clouds()
+	_clear_protesters()
 	if effects_root != null:
 		for c in effects_root.get_children():
 			if str(c.name).begins_with("Bügelstrahl"):
@@ -540,6 +557,7 @@ func apply_upgrade() -> void:
 		steam = minf(steam, float(upgrade.get("steam_capacity", 80.0)))
 		_clear_level_systems()
 		_build_helper_nodes()
+		_setup_chaos()
 
 
 func _helper_material(color: Color, metallic: float = 0.2, roughness: float = 0.4) -> StandardMaterial3D:
@@ -901,7 +919,11 @@ func _process_finishing(delta: float) -> void:
 
 
 func _update_finish_effects(_delta: float) -> void:
-	pass
+	if mode == MODE_FINISHING and not _finish_cheer_done and _finish_timer >= 0.55:
+		_finish_cheer_done = true
+		if not protesters.is_empty():
+			var ok_line := str(GameData.ui_cfg().get("protest_ok_line", "Na gut … hübsch geworden."))
+			_emit_moment("protest_cheer", "", {"line": ok_line})
 
 
 func _update_timelapse(delta: float) -> void:
@@ -1026,13 +1048,355 @@ func _spawn_orbit_beam(target_dir: Vector3, ship_index: int) -> void:
 	_spawn_puff_burst(surf + target_dir * 0.1, target_dir, 14, 1.4, 0.09, 0.7, Color(1.0, 0.92, 0.6, 0.7))
 
 
-func _update_chaos(_delta: float) -> void:
-	pass
+func _update_chaos(delta: float) -> void:
+	if _wind_cooldown > 0.0:
+		_wind_cooldown = maxf(0.0, _wind_cooldown - delta)
+	if not chaos_enabled or planet == null or mode != MODE_PLAY:
+		return
+	_cloud_timer -= delta
+	var max_clouds := int(cfg_chaos.get("cloud_max_active", 2))
+	if _cloud_timer <= 0.0 and clouds.size() < max_clouds:
+		_spawn_cloud()
+		_cloud_timer = rng.randf_range(float(cfg_chaos.get("cloud_interval_min", 16.0)), float(cfg_chaos.get("cloud_interval_max", 26.0)))
+	_update_clouds(delta)
+	_update_protesters(delta)
+	_update_protest_speech(delta)
+
+
+func _setup_chaos() -> void:
+	brand_risk = 0.0
+	clouds.clear()
+	protesters.clear()
+	_wind_cooldown = 0.0
+	_wind_total = maxf(0.01, float(cfg_chaos.get("wind_cooldown", 3.0)))
+	_cloud_timer = float(cfg_chaos.get("cloud_start_delay", 18.0))
+	_protest_speak_timer = rng.randf_range(1.6, 3.0)
+	_protest_line_index = 0
+	if not chaos_enabled or planet == null or mode != MODE_PLAY:
+		return
+	_build_protesters()
+
+
+func _clear_clouds() -> void:
+	for c in clouds:
+		if c is Dictionary:
+			var n: Variant = (c as Dictionary).get("node")
+			if n != null and is_instance_valid(n):
+				(n as Node).queue_free()
+	clouds.clear()
+
+
+func _clear_protesters() -> void:
+	for p in protesters:
+		if p is Dictionary:
+			var pn: Variant = (p as Dictionary).get("node")
+			if pn != null and is_instance_valid(pn):
+				(pn as Node).queue_free()
+	protesters.clear()
+
+
+func _make_cloud_model() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Dampfwolke"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.86, 0.93, 1.0, 0.66)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.roughness = 1.0
+	mat.emission_enabled = true
+	mat.emission = Color(0.62, 0.78, 1.0)
+	mat.emission_energy_multiplier = 0.45
+	var offsets := [Vector3(0, 0, 0), Vector3(0.3, 0.05, 0.04), Vector3(-0.28, 0.02, -0.06), Vector3(0.05, 0.17, -0.12), Vector3(-0.04, -0.08, 0.2)]
+	var sizes := [0.34, 0.25, 0.27, 0.21, 0.23]
+	for i in offsets.size():
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = float(sizes[i])
+		sm.height = float(sizes[i]) * 2.0
+		sm.radial_segments = 14
+		sm.rings = 8
+		puff.mesh = sm
+		puff.material_override = mat
+		puff.position = offsets[i]
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(puff)
+	return root
+
+
+func _cloud_spawn_point(surf: Vector3, n: Vector3, side: Vector3) -> Vector3:
+	return surf + n * float(cfg_chaos.get("cloud_spawn_radius", 7.4)) + side
+
+
+func _cloud_warning_active() -> bool:
+	for c in clouds:
+		if c is Dictionary and float((c as Dictionary).get("t", 0.0)) >= 0.62:
+			return true
+	return false
+
+
+func _spawn_cloud() -> void:
+	if planet == null or mode != MODE_PLAY:
+		return
+	var target := planet.pick_smoothed_dir(rng)
+	var node := _make_cloud_model()
+	add_child(node)
+	var side_axis := _random_unit(rng).cross(target)
+	if side_axis.length_squared() < 0.01:
+		side_axis = _tangent_basis(target).x
+	side_axis = side_axis.normalized()
+	clouds.append({
+		"node": node,
+		"dir": target,
+		"t": 0.0,
+		"phase": rng.randf_range(0.0, TAU),
+		"side": side_axis * rng.randf_range(1.6, 2.6),
+		"warned": false
+	})
+	stats["clouds_spawned"] = int(stats.get("clouds_spawned", 0)) + 1
+	AudioManager.play_sfx("cloud", 0.72, -7.0)
+
+
+func _update_clouds(delta: float) -> void:
+	if clouds.is_empty() or planet == null:
+		return
+	var approach := maxf(0.5, float(cfg_chaos.get("cloud_approach_time", 7.2)))
+	var warn_at := 0.62
+	for i in range(clouds.size() - 1, -1, -1):
+		var c: Dictionary = clouds[i]
+		var node: Node3D = c.get("node")
+		if node == null or not is_instance_valid(node):
+			clouds.remove_at(i)
+			continue
+		var target: Vector3 = c.get("dir", Vector3.UP)
+		var t := float(c.get("t", 0.0)) + delta / approach
+		c["t"] = t
+		var phase := float(c.get("phase", 0.0))
+		var surf := planet.to_global(target * planet.get_local_radius(target))
+		var n := (surf - planet.global_position).normalized()
+		var hover := surf + n * (float(cfg_chaos.get("cloud_hover_offset", 0.45)) + 0.3)
+		var start := _cloud_spawn_point(surf, n, c.get("side", Vector3.ZERO) as Vector3)
+		var u := smoothstep(0.0, 1.0, clampf(t, 0.0, 1.0))
+		var pos := start.lerp(hover, u)
+		var wob := float(cfg_chaos.get("cloud_wobble", 0.4)) * (1.0 - 0.55 * clampf(t, 0.0, 1.0))
+		var side_n: Vector3 = c.get("side", Vector3.ZERO)
+		var side_dir := side_n.normalized() if side_n.length_squared() > 0.0001 else Vector3.RIGHT
+		pos += n * sin(elapsed * 2.3 + phase) * wob * 0.45 + side_dir * sin(elapsed * 1.7 + phase * 1.3) * wob * 0.5
+		node.position = pos
+		node.rotation.y = elapsed * 0.7 + phase
+		var size_pulse := 1.0 + 0.06 * sin(elapsed * 3.6 + phase)
+		node.scale = Vector3.ONE * (1.25 + 0.25 * u) * size_pulse
+		if not bool(c.get("warned", false)) and t >= warn_at:
+			c["warned"] = true
+			c["t"] = t
+			clouds[i] = c
+			if _moment_ready("cloud_warning", 1.0):
+				_emit_moment("cloud_warning", "DAMPFWOLKE IM ANFLUG! Leertaste drücken für die Windböe!")
+		if spraying and has_hit and hit_dir.angle_to(target) <= deg_to_rad(float(upgrade.get("brush_deg", 9.0)) + 4.0):
+			_blow_cloud(i, "spray")
+			continue
+		if t >= 1.0:
+			_cloud_hit(i)
+		else:
+			clouds[i] = c
+
+
+func _blow_cloud(index: int, source: String) -> void:
+	if index < 0 or index >= clouds.size():
+		return
+	var c: Dictionary = clouds[index]
+	var node: Node3D = c.get("node")
+	var pos := Vector3.ZERO
+	if node != null and is_instance_valid(node):
+		pos = node.position
+		node.queue_free()
+	clouds.remove_at(index)
+	stats["clouds_blown"] = int(stats.get("clouds_blown", 0)) + 1
+	_spawn_puff_burst(pos, Vector3.UP, 22, 2.4, 0.14, 0.9, Color(0.9, 0.96, 1.0, 0.7))
+	if source == "wind":
+		AudioManager.play_sfx("wind", 1.05, -1.0)
+	else:
+		AudioManager.play_sfx("hiss", 0.9, -3.0)
+	if _moment_ready("cloud_wind", 1.2):
+		_emit_moment("cloud_wind", "WUSCH! Dampfwolke weggepustet.")
+
+
+func _cloud_hit(index: int) -> void:
+	if index < 0 or index >= clouds.size():
+		return
+	var c: Dictionary = clouds[index]
+	var node: Node3D = c.get("node")
+	var target: Vector3 = c.get("dir", Vector3.UP)
+	var pos := planet.to_global(target * planet.get_local_radius(target))
+	if node != null and is_instance_valid(node):
+		pos = node.position
+		node.queue_free()
+	clouds.remove_at(index)
+	stats["clouds_hit"] = int(stats.get("clouds_hit", 0)) + 1
+	AudioManager.play_sfx("cloud", 0.9, 0.0)
+	add_shake(0.2)
+	var n := (pos - planet.global_position).normalized()
+	_spawn_puff_burst(pos, n, 36, 2.2, 0.17, 1.3, Color(0.86, 0.94, 1.0, 0.72))
+	var amount := float(cfg_chaos.get("cloud_hit_rewrinkle_base", 0.45)) * float(fabric.get("cloud_rewrinkle", 0.16)) * float(cfg_chaos.get("cloud_rewrinkle_scale", 3.0))
+	planet.add_wrinkles(target, deg_to_rad(float(cfg_chaos.get("cloud_hit_rewrinkle_deg", 16.0))), amount, 0.25)
+	var min_scale := 1.0 - float(cfg_chaos.get("cloud_shrink_max", 0.15))
+	var new_scale := maxf(min_scale, planet.scale.x - float(cfg_chaos.get("cloud_shrink_per_hit", 0.03)))
+	planet.scale = Vector3.ONE * new_scale
+	if _moment_ready("cloud_hit", 2.5):
+		_emit_moment("cloud_hit", "DAMPFWOLKE! Der Planet ist eingelaufen und hat neue Falten.")
 
 
 func request_wind() -> void:
-	# Wird in Etappe 3 mit der Windböe gefüllt.
-	pass
+	if mode != MODE_PLAY or paused or not interactive or not chaos_enabled or planet == null:
+		return
+	if _wind_cooldown > 0.0:
+		return
+	_wind_total = maxf(0.01, float(cfg_chaos.get("wind_cooldown", 3.0)))
+	AudioManager.play_sfx("wind", 1.0, -1.0)
+	if clouds.is_empty():
+		_wind_cooldown = float(cfg_chaos.get("wind_empty_cooldown", 0.6))
+		if _moment_ready("no_cloud", 2.0):
+			_emit_moment("no_cloud", "Keine Dampfwolke in Sicht. Die Windböe bleibt geladen.")
+		return
+	_wind_cooldown = _wind_total
+	var wp := planet.global_position + Vector3.UP * planet.radius
+	_spawn_confetti(wp, Color(0.72, 0.88, 1.0), 16, 2.6, 0.05, 0.7)
+	for i in range(clouds.size() - 1, -1, -1):
+		_blow_cloud(i, "wind")
+
+
+func _build_protesters() -> void:
+	var count := int(cfg_chaos.get("protesters_count", 6))
+	var ui := GameData.ui_cfg()
+	var signs: Array = ui.get("protest_signs", ["NEIN!"])
+	var r := RandomNumberGenerator.new()
+	r.seed = level_seed + 77
+	var colors := [UiKit.CORAL, UiKit.YELLOW, UiKit.MINT, UiKit.LILAC, UiKit.SKY, UiKit.CREAM]
+	for i in count:
+		var dir := _random_unit(r)
+		var root := Node3D.new()
+		root.name = "Bewohner%d" % (i + 1)
+		add_child(root)
+		var col: Color = colors[i % colors.size()]
+		var body := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.045
+		cm.height = 0.15
+		cm.radial_segments = 12
+		cm.rings = 4
+		body.mesh = cm
+		body.material_override = _helper_material(col, 0.0, 0.75)
+		body.position = Vector3(0, 0.075, 0)
+		root.add_child(body)
+		var head := MeshInstance3D.new()
+		var hsm := SphereMesh.new()
+		hsm.radius = 0.042
+		hsm.height = 0.084
+		hsm.radial_segments = 12
+		hsm.rings = 6
+		head.mesh = hsm
+		head.material_override = _helper_material(Color(1.0, 0.84, 0.7), 0.0, 0.8)
+		head.position = Vector3(0, 0.18, 0)
+		root.add_child(head)
+		var pole := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.007
+		pcm.bottom_radius = 0.007
+		pcm.height = 0.2
+		pcm.radial_segments = 6
+		pole.mesh = pcm
+		pole.material_override = _helper_material(Color(0.2, 0.16, 0.12), 0.1, 0.8)
+		pole.position = Vector3(0.075, 0.19, 0)
+		root.add_child(pole)
+		var sign_label := Label3D.new()
+		sign_label.text = str(signs[i % signs.size()])
+		sign_label.font_size = 44
+		sign_label.pixel_size = 0.0024
+		sign_label.modulate = col
+		sign_label.outline_size = 12
+		sign_label.outline_modulate = Color(0.05, 0.08, 0.18, 1.0)
+		sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign_label.position = Vector3(0.075, 0.36, 0)
+		root.add_child(sign_label)
+		var basis := _tangent_basis(dir)
+		root.transform = Transform3D(basis, planet.to_global(dir * (planet.get_local_radius(dir) + 0.02)))
+		protesters.append({
+			"node": root,
+			"dir": dir,
+			"axis": basis.x,
+			"state": "walk",
+			"timer": 0.0,
+			"speed": maxf(0.02, float(cfg_chaos.get("protest_speed", 0.085)) * r.randf_range(0.75, 1.25)),
+			"phase": r.randf_range(0.0, TAU),
+			"label": sign_label
+		})
+
+
+func _update_protesters(delta: float) -> void:
+	if protesters.is_empty() or planet == null:
+		return
+	var scare_rad := deg_to_rad(float(cfg_chaos.get("protest_scare_deg", 13.0)))
+	var boost := float(cfg_chaos.get("protest_scatter_boost", 5.0))
+	var walk_speed := float(cfg_chaos.get("protest_speed", 0.085))
+	for rec in protesters:
+		var r: Dictionary = rec
+		var node: Node3D = r.get("node")
+		if node == null or not is_instance_valid(node):
+			continue
+		var dir: Vector3 = r.get("dir", Vector3.UP)
+		var axis: Vector3 = r.get("axis", Vector3.RIGHT)
+		var state := str(r.get("state", "walk"))
+		var speed := float(r.get("speed", walk_speed))
+		if state == "scatter":
+			var timer := float(r.get("timer", 0.0)) - delta
+			r["timer"] = timer
+			if timer <= 0.0:
+				r["state"] = "walk"
+				r["speed"] = walk_speed
+				state = "walk"
+			else:
+				dir = dir.rotated(axis, speed * boost * delta).normalized()
+		if state == "walk":
+			var wobble := 1.0 if sin(float(r.get("phase", 0.0)) + elapsed * 0.35) > -0.35 else -0.6
+			dir = dir.rotated(axis, speed * wobble * delta).normalized()
+		r["dir"] = dir
+		var lift := 0.012 + absf(sin(elapsed * 6.5 + float(r.get("phase", 0.0)))) * 0.028
+		var pos := planet.to_global(dir * (planet.get_local_radius(dir) + lift))
+		node.transform = Transform3D(_tangent_basis(dir), pos)
+		if pressing and has_hit and state == "walk" and hit_dir.angle_to(dir) <= scare_rad:
+			_scare_protester(r)
+
+
+func _scare_protester(rec: Dictionary) -> void:
+	rec["state"] = "scatter"
+	rec["timer"] = float(cfg_chaos.get("protest_scare_time", 1.0))
+	var dir: Vector3 = rec.get("dir", Vector3.UP)
+	var toward_hit := hit_dir - dir * hit_dir.dot(dir)
+	if toward_hit.length_squared() > 0.0001:
+		rec["axis"] = toward_hit.normalized().cross(dir).normalized()
+	stats["protesters_scattered"] = int(stats.get("protesters_scattered", 0)) + 1
+	AudioManager.play_sfx("squeak", rng.randf_range(0.9, 1.3), -3.0)
+	if _moment_ready("protest_scare", float(cfg_chaos.get("protest_scatter_moment_cooldown", 1.4))):
+		_emit_moment("protest_scare", "Bürgerprotest aufgelöst – durch Bügeln.")
+
+
+func _update_protest_speech(delta: float) -> void:
+	if protesters.is_empty():
+		return
+	_protest_speak_timer -= delta
+	if _protest_speak_timer > 0.0:
+		return
+	var interval: Array = cfg_chaos.get("protest_speak_interval", [3.6, 6.2])
+	if interval.size() >= 2:
+		_protest_speak_timer = rng.randf_range(float(interval[0]), float(interval[1]))
+	else:
+		_protest_speak_timer = 4.5
+	var lines: Array = GameData.ui_cfg().get("protest_lines", [])
+	if lines.is_empty():
+		return
+	var line := str(lines[_protest_line_index % lines.size()])
+	_protest_line_index += 1
+	if _moment_ready("protest_line", 0.5):
+		_emit_moment("protest_line", "", {"line": line})
 
 
 func _update_moment_age(delta: float) -> void:
@@ -1161,8 +1525,60 @@ func _update_play_input(delta: float) -> void:
 	AudioManager.set_iron_loop(active_loop, heat / heat_max, 0.55 + 0.45 * clampf(combo_time / 6.0, 0.0, 1.0))
 
 
-func _update_chaos_hot(_delta: float, _is_pressing: bool, _is_spraying: bool, _safe: float, _heat_max: float) -> void:
-	pass
+func _update_chaos_hot(delta: float, is_pressing: bool, is_spraying: bool, safe: float, heat_max: float) -> void:
+	if not chaos_enabled or planet == null or mode != MODE_PLAY:
+		brand_risk = maxf(0.0, brand_risk - delta * float(cfg_chaos.get("brand_risk_decay", 0.55)))
+		return
+	var over := heat - safe
+	if is_pressing and over > float(cfg_chaos.get("brand_min_heat_above", 0.5)):
+		var over_factor := 1.0 + over * float(cfg_chaos.get("brand_overheat_factor", 0.05))
+		brand_risk += float(cfg_chaos.get("brand_risk_rate", 0.62)) * over_factor * delta
+		if brand_risk >= 1.0:
+			brand_risk = 0.0
+			_create_brand(over)
+	elif is_spraying:
+		brand_risk = maxf(0.0, brand_risk - delta * float(cfg_chaos.get("brand_risk_spray_decay", 1.8)))
+		if has_hit:
+			var brush_rad := deg_to_rad(float(upgrade.get("brush_deg", 9.0))) + 0.06
+			var removed := planet.clean_brands(hit_dir, brush_rad)
+			if not removed.is_empty():
+				stats["brands_cleaned"] = int(stats.get("brands_cleaned", 0)) + removed.size()
+				AudioManager.play_sfx("hiss", 1.1, -2.0)
+				for b in removed:
+					var bd: Vector3 = (b as Dictionary).get("dir", hit_dir)
+					var bp := planet.to_global(bd * (planet.get_local_radius(bd) + 0.12))
+					_spawn_puff_burst(bp, bd, 16, 1.4, 0.1, 0.9, Color(0.95, 0.97, 1.0, 0.6))
+				if _moment_ready("brand_cleaned", 1.2):
+					_emit_moment("brand_cleaned", "Fleck weg! Dampf ist ein Wundermittel.")
+	else:
+		brand_risk = maxf(0.0, brand_risk - delta * float(cfg_chaos.get("brand_risk_decay", 0.55)))
+
+
+func _create_brand(over: float) -> void:
+	if planet == null:
+		return
+	var dir := hit_dir if has_hit else _random_unit(rng)
+	var radius := deg_to_rad(float(cfg_chaos.get("brand_radius_deg", 6.8)))
+	var strength := clampf(float(cfg_chaos.get("brand_strength_base", 0.62)) + over * float(cfg_chaos.get("brand_strength_over_factor", 0.015)), 0.25, 1.0)
+	var res := planet.add_brand(dir, strength, radius)
+	var is_new := bool(res.get("new", true))
+	if is_new:
+		stats["brands_created"] = int(stats.get("brands_created", 0)) + 1
+	var bdir: Vector3 = res.get("dir", dir)
+	var bp := planet.to_global(bdir * (planet.get_local_radius(bdir) + 0.1))
+	_spawn_puff_burst(bp, bdir, 18, 1.2, 0.11, 1.3, Color(0.34, 0.3, 0.28, 0.72))
+	AudioManager.play_sfx("burn", 0.9, 0.0)
+	add_shake(0.18)
+	heat = maxf(0.0, heat - float(cfg_chaos.get("brand_overheat_cool_drop", 12.0)))
+	if is_new:
+		if _moment_ready("brand_new", 1.5):
+			_emit_moment("brand_new", "BRANDFLECK! Das war etwas zu viel Liebe.")
+	else:
+		if _moment_ready("brand_reinforced", 1.5):
+			_emit_moment("brand_reinforced", "BRANDFLECK! Die Stelle qualmt schon.")
+	if str(planet_def.get("fabric", "")) == "seide":
+		if _moment_ready("silk_burn", 4.0):
+			_emit_moment("silk_burn", "SEIDE! Das war knusprig. Kurze Züge und öfter dampfen!")
 
 
 func _update_iron_visual(delta: float, brush_rad: float, safe: float, heat_max: float, reduced: float) -> void:
@@ -1274,6 +1690,8 @@ func _begin_finishing() -> void:
 	_finish_hold = float(cfg_c.get("finish_hold_time", 1.25))
 	_finish_capture_at = maxf(0.35, _finish_hold - 0.14)
 	_finish_capture_done = false
+	_finish_cheer_done = false
+	_clear_clouds()
 	_on_finish_begin()
 	_emit_moment("finish", "GLATT! Der Planet glänzt.")
 	AudioManager.play_sfx("fanfare")
@@ -1538,18 +1956,18 @@ func get_hud_snapshot() -> Dictionary:
 		"clouds_spawned": int(stats.get("clouds_spawned", 0)),
 		"clouds_hit": int(stats.get("clouds_hit", 0)),
 		"clouds_blown": int(stats.get("clouds_blown", 0)),
-		"clouds_active": 0,
-		"clouds_warning": false,
-		"protesters": 0,
+		"clouds_active": clouds.size(),
+		"clouds_warning": _cloud_warning_active(),
+		"protesters": protesters.size(),
 		"protesters_scattered": int(stats.get("protesters_scattered", 0)),
-		"wind_cooldown": 0.0,
-		"wind_ratio": 0.0,
-		"wind_ready": true,
+		"wind_cooldown": _wind_cooldown,
+		"wind_ratio": 0.0 if _wind_cooldown <= 0.001 else clampf(1.0 - _wind_cooldown / maxf(0.01, _wind_total), 0.0, 1.0),
+		"wind_ready": _wind_cooldown <= 0.001,
 		"last_moment": _last_moment.duplicate(),
 		"tutorial_step": _current_tutorial_step(),
 		"tutorial_visible": Settings.show_tips and not bool(SaveManager.data.get("tutorial_done", false)) and mode == MODE_PLAY,
 		"first_iron_done": _first_iron_done,
-		"chaos_enabled": int(GameData.meta().get("etappe", 1)) >= 3,
+		"chaos_enabled": chaos_enabled,
 		"workshop_enabled": true,
 		"auto_enabled": not robot_nodes.is_empty() or not ship_nodes.is_empty(),
 		"auto_robots": robot_nodes.size(),

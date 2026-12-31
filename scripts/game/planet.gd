@@ -474,6 +474,26 @@ func pick_unsmoothed_dir(rng: RandomNumberGenerator, attempts: int = 30) -> Vect
 	return dirs[best_idx]
 
 
+func pick_smoothed_dir(rng: RandomNumberGenerator) -> Vector3:
+	if dirs.is_empty():
+		return Vector3.UP
+	var total := 0.0
+	for i in dirs.size():
+		var s := 1.0 - remaining[i]
+		if s > 0.2:
+			total += s
+	if total > 0.0:
+		var pick := rng.randf() * total
+		for i in dirs.size():
+			var s := 1.0 - remaining[i]
+			if s > 0.2:
+				pick -= s
+				if pick <= 0.0:
+					return dirs[i]
+		return dirs[0]
+	return pick_unsmoothed_dir(rng, 60)
+
+
 func get_max_remaining() -> float:
 	var m := 0.0
 	for v in remaining:
