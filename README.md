@@ -15,7 +15,7 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 
 ## Aktueller Stand
 
-**Etappe 3 – Chaos**
+**Etappe 4 – Streamer-Show und Bügel-Zeugnis**
 
 - 3D-Weltraum mit zerknitterten Planeten, Faltenbergen und Atmosphäre
 - Sechs Planeten mit eigenen Stoffen: Baumwolle, Seide (brennt leicht), Jeans (zäh), Samt, Wolle, Leinen
@@ -26,10 +26,14 @@ ZIP entpacken und `BuegelDieWelt.exe` starten. Keine Installation nötig.
 - Dampfwolken fliegen den Planeten an, lassen ihn einlaufen und drücken neue Falten hinein; die Windböe (Leertaste) und der Dampfstoß wehren sie ab
 - Winzige protestierende Bewohner mit Schildern, Sprüchen und Fluchtreaktionen; bei 100 % geben sie auf
 - Bügeln mit linker Maustaste, Temperatur, Dampfstoß (rechte Maustaste), Combo
-- Hauptmenü, HUD mit Chaos-Anzeige, Pause, Einstellungen, Hilfe, Speichern, Ergebnisanzeige
-- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-3`
+- Ereignis-Feed: die letzten witzigen Momente mit Uhrzeit, sofort lesbar unten in der Mitte
+- Vorher-nachher-Zeitraffer aus echten Zwischenbildern der 3D-Welt (inkl. sauberem Fallback, wenn keine Aufnahmen vorliegen)
+- Abschlusskarte „Bügel-Zeugnis“ mit Sternen, Werten, Auszahlung, Zeitraffer-Wiedergabe und „Zeugnis als PNG“-Export
+- Streamer-Ansicht (Tab): großer Ticker mit Live-Lage, großer Live-Moment, aufgeräumte Anzeige ohne Detail-Panels
+- Hauptmenü, HUD mit Chaos-Anzeige, Pause, Einstellungen, Hilfe, Speichern
+- Automatischer Windows-Build als ZIP (GitHub Actions), Release `etappe-4`
 
-Die nächsten Etappen (Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
+Die nächsten Etappen (Feinschliff, Koop-Grundgerüst & Steam-Schicht) stehen in [PLAN.md](PLAN.md).
 
 ## Steuerung
 
@@ -43,7 +47,7 @@ Die nächsten Etappen (Chaos, Streamer-Show, Feinschliff, Koop-Grundgerüst & St
 | Mausrad | Zoom |
 | B | Werkstatt öffnen |
 | Esc | Pause / Menü |
-| Tab | Streamer-Ansicht (ab Etappe 4) |
+| Tab | Streamer-Ansicht mit Ticker und Live-Moment |
 
 ## Projekt
 

@@ -2,9 +2,9 @@
   "meta": {
     "title": "Bügel die Welt",
     "subtitle": "Ein Planet. Viele Falten. Zu wenig Geduld.",
-    "version": "0.3.0",
-    "etappe": 3,
-    "stage_name": "Chaos, Dampfwolken und Protest"
+    "version": "0.4.0",
+    "etappe": 4,
+    "stage_name": "Streamer-Show und Bügel-Zeugnis"
   },
   "constants": {
     "complete_threshold": 0.92,
@@ -503,8 +503,23 @@
     "frame_width": 560,
     "frame_height": 315,
     "play_step": 0.11,
+    "step_seconds": 0.22,
     "fallback_before_smooth": 0.06,
-    "fallback_after_smooth": 1.0
+    "fallback_after_smooth": 1.0,
+    "fallback_width": 280,
+    "fallback_height": 158
+  },
+  "show": {
+    "feed_max": 6,
+    "feed_lines": 3,
+    "ticker_idle": "Bügel die Welt – der Planet wartet auf sein Bügeleisen.",
+    "ticker_default_time": "0:00",
+    "moment_hold": 4.4,
+    "moment_hold_streamer": 8.5,
+    "certificate_width": 1040,
+    "certificate_height": 640,
+    "certificate_export_folder": "zeugnisse",
+    "certificate_file_prefix": "buegel-zeugnis"
   },
   "audio": {
     "music_volume_db": -7.0,

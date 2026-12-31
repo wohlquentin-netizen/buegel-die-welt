@@ -74,6 +74,10 @@ func timelapse_cfg() -> Dictionary:
 	return section("timelapse")
 
 
+func show_cfg() -> Dictionary:
+	return section("show")
+
+
 func audio_cfg() -> Dictionary:
 	return section("audio")
 

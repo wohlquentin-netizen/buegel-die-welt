@@ -60,6 +60,7 @@ func _run_all() -> void:
 	await _test_iron_tool()
 	await _test_etappe2()
 	await _test_etappe3()
+	await _test_etappe4()
 	await _test_main_flow()
 
 	_finish_cleanup()
@@ -464,6 +465,137 @@ func _test_etappe3() -> void:
 	await get_tree().process_frame
 	main.queue_free()
 	await get_tree().process_frame
+	SaveManager.reset_progress()
+
+
+func _test_etappe4() -> void:
+	print("- Etappe 4: Ereignis-Feed, Zeitraffer, Bügel-Zeugnis, Streamer-Ansicht")
+	SaveManager.reset_progress()
+	Settings.set_streamer_mode(false)
+	check(int(GameData.meta().get("etappe", 0)) >= 4, "Spielwerte stehen auf Etappe 4 oder höher")
+	var show := GameData.show_cfg()
+	check(int(show.get("feed_max", 0)) >= 3 and int(show.get("feed_lines", 0)) >= 2, "Feed-Größen sind konfiguriert")
+	check(int(show.get("certificate_width", 0)) >= 800, "Zeugnis-Breite ist konfiguriert")
+
+	# Zeitraffer-Fallback ohne echte Aufnahmen
+	var fb: Array = Timelapse.build_fallback_frames(GameData.timelapse_cfg(), Color(0.35, 0.72, 1.0))
+	check(fb.size() == 2 and fb[0] is Texture2D and fb[1] is Texture2D, "Zeitraffer-Fallback liefert zwei Bilder")
+	var img_a: Image = (fb[0] as Texture2D).get_image()
+	var img_b: Image = (fb[1] as Texture2D).get_image()
+	check(img_a != null and not img_a.is_empty() and img_a.get_width() == int(GameData.timelapse_cfg().get("fallback_width", 280)), "Vorher-Bild hat gültige Größe")
+	check(img_a.get_data() != img_b.get_data(), "Vorher- und Nachher-Bild unterscheiden sich")
+	check(bool(Timelapse.collect_frames([], GameData.timelapse_cfg(), Color(0.35, 0.72, 1.0)).get("is_fallback", false)), "Ohne Aufnahmen nutzt der Zeitraffer den Fallback")
+
+	var scene: PackedScene = load(MAIN_SCENE)
+	var main: Node = scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	main.start_planet("baumwollball")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var world = main.world
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		world._capture_frame()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		world._capture_frame()
+	var tl: Dictionary = world.get_timelapse_frames()
+	var tl_frames: Array = tl.get("frames", [])
+	check(tl_frames.size() >= 2, "Welt liefert mindestens zwei Zeitraffer-Bilder")
+	if DisplayServer.get_name() == "headless":
+		check(bool(tl.get("is_fallback", false)), "Headless nutzt den Zeitraffer-Fallback")
+	else:
+		check(not bool(tl.get("is_fallback", true)), "Mit Renderer kommen echte Aufnahmen")
+
+	# Ereignis-Feed im normalen Spiel
+	main.hud.update_snapshot(world.get_hud_snapshot())
+	check(main.hud.get_feed_count() >= 1, "Der Start-Moment landet im Ereignis-Feed", str(main.hud.get_feed_count()))
+	main.hud.show_moment("Combo x3! Die Falten zittern.", "combo_up")
+	var feed_texts: Array = main.hud.get_feed_texts()
+	check(feed_texts.size() >= 1 and str(feed_texts[0]) == "Combo x3! Die Falten zittern.", "Neuester Moment steht oben im Feed", str(feed_texts))
+	var feed_max := int(show.get("feed_max", 6))
+	for i in feed_max + 4:
+		main.hud.show_moment("Testmoment %d" % i, "info")
+	check(main.hud.get_feed_count() == feed_max, "Feed ist auf feed_max begrenzt", str(main.hud.get_feed_count()))
+	var visible_lines: Array = main.hud.get_visible_feed_lines()
+	check(visible_lines.size() == int(show.get("feed_lines", 3)), "Feed zeigt die konfigurierte Zeilenzahl", str(visible_lines.size()))
+	check(visible_lines.size() >= 1 and str(visible_lines[0]).contains("Testmoment"), "Feed-Zeile enthält den Momenttext", str(visible_lines))
+	check(main.hud.is_feed_panel_visible(), "Ereignis-Feed ist im normalen Spiel sichtbar")
+	check(not main.hud.is_ticker_visible(), "Ticker ist im normalen Spiel verborgen")
+
+	# Streamer-Ansicht umschalten
+	Settings.set_streamer_mode(true)
+	main.hud.update_snapshot(world.get_hud_snapshot())
+	check(main.hud.is_streamer_active(), "Streamer-Ansicht ist aktiv")
+	check(main.hud.is_ticker_visible(), "Großer Ticker erscheint in der Streamer-Ansicht")
+	check(not main.hud.is_tool_panel_visible(), "Eisen-Panel ist in der Streamer-Ansicht ausgeblendet")
+	check(not main.hud.is_chaos_panel_visible(), "Chaos-Panel ist in der Streamer-Ansicht ausgeblendet")
+	check(not main.hud.is_feed_panel_visible(), "Kleiner Feed ist in der Streamer-Ansicht ausgeblendet")
+	check(main.hud.get_ticker_text() == main.hud._last_moment_text, "Ticker zeigt den letzten Moment", main.hud.get_ticker_text())
+	check(main.hud._ticker_stats.text.contains("BRANDFLECKEN"), "Ticker zeigt die Live-Lage", main.hud._ticker_stats.text)
+	main.hud.show_moment("WUSCH! Dampfwolke weggepustet.", "cloud_wind")
+	check(main.hud.get_ticker_text() == "WUSCH! Dampfwolke weggepustet.", "Ticker übernimmt einen neuen Moment")
+	check(main.hud._moment_panel.visible, "Live-Moment bleibt in der Streamer-Ansicht sichtbar")
+	Settings.set_streamer_mode(false)
+	main.hud.update_snapshot(world.get_hud_snapshot())
+	check(not main.hud.is_streamer_active() and not main.hud.is_ticker_visible(), "Streamer-Ansicht lässt sich wieder abschalten")
+	check(main.hud.is_tool_panel_visible() and main.hud.is_feed_panel_visible(), "Normale Anzeige kommt zurück")
+
+	# Bügel-Zeugnis bauen und Zeitraffer abspielen
+	var sample_summary := {
+		"planet_id": "baumwollball", "elapsed_time": 42.0, "max_combo": 4,
+		"brands_active": 0, "brands_created": 2, "shrink_pct": 0.0, "clouds_blown": 1, "clouds_hit": 0,
+		"payout": {"base": 100, "total": 150, "stars": 3, "time_bonus": true, "clean_bonus": true, "no_cloud_bonus": true, "combo_ratio": 0.75, "replay": false},
+		"save_result": {"new_best": true}, "stars": 3
+	}
+	var card: Control = CertificateCard.build_card(sample_summary, tl, {})
+	check(card != null and card.has_meta("certificate_kind") and str(card.get_meta("certificate_kind")) == "buegel-zeugnis", "Bügel-Zeugnis-Karte wird gebaut")
+	var lapse: Variant = card.get_meta("timelapse_view", null) if card != null else null
+	check(lapse is TimelapseView, "Zeugnis enthält die Zeitraffer-Ansicht")
+	if lapse is TimelapseView:
+		var view := lapse as TimelapseView
+		check(view.frame_count() >= 2, "Zeitraffer-Ansicht hat Bilder")
+		view.play()
+		check(view.is_playing(), "Zeitraffer lässt sich abspielen")
+		for _i in view.frame_count() + 1:
+			view._process(1.0)
+		check(not view.is_playing() and view.get_displayed_texture() == tl_frames[tl_frames.size() - 1], "Zeitraffer endet auf dem Nachher-Bild")
+	if card != null:
+		card.free()
+
+	# PNG-Export (Headless: grafischer Fallback; mit Renderer: Karte als Bild)
+	var export_path := "user://zeugnisse/test-zeugnis.png"
+	var abs_export := ProjectSettings.globalize_path(export_path)
+	if FileAccess.file_exists(export_path):
+		DirAccess.remove_absolute(abs_export)
+	var res: Dictionary = await CertificateCard.export_png(sample_summary, tl, export_path)
+	check(bool(res.get("ok", false)), "PNG-Export meldet Erfolg", str(res))
+	check(FileAccess.file_exists(export_path), "PNG-Datei liegt auf der Festplatte")
+	var saved := Image.load_from_file(abs_export)
+	check(saved != null and saved.get_width() == int(show.get("certificate_width", 1040)), "Exportierte PNG hat die Zeugnis-Breite", str(saved.get_width()) if saved != null else "null")
+	if DisplayServer.get_name() == "headless":
+		check(bool(res.get("fallback", false)), "Headless-Export nutzt den grafischen Fallback")
+
+	# Kompletter Abschluss mit Zeugnis und Export über den Hauptablauf
+	world.set_interactive(true)
+	world.cfg_c["finish_hold_time"] = 0.2
+	world.planet.force_complete_instant()
+	await get_tree().create_timer(0.8).timeout
+	check(main.app_state == "result" and main.active_modal == "result", "Abschluss öffnet das Bügel-Zeugnis")
+	check(main._certificate_card != null and main._certificate_card.has_meta("certificate_kind"), "Ergebnis-Overlay zeigt die Zeugnis-Karte")
+	var res2: Dictionary = await main.export_certificate()
+	check(bool(res2.get("ok", false)), "Zeugnis-Export über den Hauptablauf klappt", str(res2))
+	var planet_export := CertificateCard.default_export_path("baumwollball")
+	check(FileAccess.file_exists(planet_export), "Zeugnis-Datei des Planeten existiert")
+	check(main._certificate_status != null and main._certificate_status.text.contains("PNG gespeichert"), "Statuszeile meldet den Export", main._certificate_status.text if main._certificate_status != null else "null")
+	main.show_main_menu()
+	await get_tree().process_frame
+	main.queue_free()
+	await get_tree().process_frame
+	DirAccess.remove_absolute(abs_export)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(planet_export))
 	SaveManager.reset_progress()
 
 

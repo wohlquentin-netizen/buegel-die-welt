@@ -37,11 +37,11 @@ Mit Knöpfen kauft man größere Eisen, Roboter, Dampfwalzen und eine Orbitflott
 - [x] Tests: Brandrisiko, Reinigung, Wolken-Einschlag, Einlaufen, Windböe, Proteste
 
 ### Etappe 4 – Streamer-taugliche Show
-- [ ] Witzige Momente und Ereignis-Feed, sofort lesbar
-- [ ] Vorher-nachher-Zeitraffer aus echten Zwischenbildern der 3D-Welt
-- [ ] Abschlusskarte („Bügel-Zeugnis“) mit Sternen, Werten, Vorher/Nachher und PNG-Export
-- [ ] Streamer-Ansicht (Tab) mit großem Ticker, Live-Moment und aufgeräumter Anzeige
-- [ ] Tests: Zeitraffer-Fallback, Ergebnisberechnung, Karte, Streamer-Umschaltung
+- [x] Witzige Momente und Ereignis-Feed, sofort lesbar
+- [x] Vorher-nachher-Zeitraffer aus echten Zwischenbildern der 3D-Welt
+- [x] Abschlusskarte („Bügel-Zeugnis“) mit Sternen, Werten, Vorher/Nachher und PNG-Export
+- [x] Streamer-Ansicht (Tab) mit großem Ticker, Live-Moment und aufgeräumter Anzeige
+- [x] Tests: Zeitraffer-Fallback, Ergebnisberechnung, Karte, Streamer-Umschaltung
 
 ### Etappe 5 – Bedienung, Einstellungen, Feinschliff
 - [ ] Pause-Menü, Hilfe-/Steuerungsseite, Einsteiger-Tipps

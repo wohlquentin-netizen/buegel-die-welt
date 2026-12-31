@@ -1,6 +1,6 @@
 # Testbericht – Bügel die Welt
 
-Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 3 (31.12.2026).
+Dieser Bericht sagt ehrlich, was geprüft wurde und was nicht. Stand: Etappe 4 (31.12.2026).
 
 ## Etappe 1 – Ein Planet, ein Eisen, Windows-Download
 
@@ -89,3 +89,38 @@ Angesehen (1280 × 720, echter Renderer): laufendes Spiel auf dem Baumwollball m
 - **Spielgefühl und Balance:** Brandrisiko, Wolken-Takt, Schrumpfung und Protest-Sprüche wurden auf Funktion getestet, aber nicht in echten Spielrunden ausbalanciert.
 - **Ton mit Ohren:** Brand-, Wind-, Wolken- und Protestklänge sind vorhanden und werden ausgelöst, aber hier nicht angehört.
 - **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, echte Maus/Tastatur, echte Grafikkarte, andere Auflösungen.
+
+## Etappe 3 – Windows-Build (GitHub Actions)
+
+- **CI-Lauf 52934299128 (Commit 7730e8b):** alle Schritte erfolgreich – Quellcode-Commit auf `main`, Headless-Testlauf, OpenGL-Testlauf unter Xvfb/Mesa, Windows-Export, ZIP, Artefakt und Release.
+  - Release: `https://github.com/wohlquentin-netizen/buegel-die-welt/releases/tag/etappe-3`
+  - `BuegelDieWelt-Etappe-3-Windows-x86_64.zip`: 30.424.448 Bytes (30,4 MB), dazu `SHA256SUMS.txt`.
+  - Die Testläufe im CI nutzten dieselbe Suite wie lokal (172 bestanden, 0 fehlgeschlagen); die CI-Schritte endeten mit Exit-Code 0.
+  - Hinweis zur Arbeitsweise: Beim Hochladen der Quellteile rutschte in Teil 11 ein Tippfehler hinein; der Teil wurde vor dem letzten Teil korrigiert und vor dem Bau gegen die lokale Datei geprüft. Frühere CI-Läufe mit unvollständigen Teilen schlugen erwartungsgemäß fehl.
+
+## Etappe 4 – Streamer-taugliche Show
+
+### Automatische Tests
+
+- Testsuite `tests/test_runner.tscn`: **213 bestanden, 0 fehlgeschlagen** im Headless-Modus, **212 bestanden, 0 fehlgeschlagen** mit echtem OpenGL-Renderer (Xvfb + Mesa llvmpipe). Der eine Prüfpunkt Unterschied ist die Headless-Fallback-Prüfung, die es nur ohne Renderer gibt.
+- Neu in Etappe 4 geprüft: Feed-Größen und Zeugnis-Breite sind konfiguriert, Zeitraffer-Fallback liefert zwei unterschiedliche Bilder mit gültiger Größe, ohne Aufnahmen wird der Fallback genutzt, die Welt liefert mindestens zwei Zeitraffer-Bilder (headless Fallback, mit Renderer echte Aufnahmen), der Start-Moment landet im Ereignis-Feed, der neueste Moment steht oben, der Feed ist auf `feed_max` begrenzt und zeigt `feed_lines` Zeilen, Feed im normalen Spiel sichtbar und Ticker verborgen, Streamer-Ansicht schaltet Ticker und Live-Moment ein und Eisen-/Chaos-Panel sowie Feed aus, Ticker zeigt letzten Moment und Live-Lage und übernimmt neue Momente, Abschalten stellt die normale Anzeige wieder her, Bügel-Zeugnis-Karte wird gebaut und enthält die Zeitraffer-Ansicht, Zeitraffer lässt sich abspielen und endet auf dem Nachher-Bild, PNG-Export meldet Erfolg, Datei liegt auf der Festplatte und hat die Zeugnis-Breite (headless grafischer Fallback), kompletter Abschluss öffnet das Zeugnis und der Export über den Hauptablauf klappt inklusive Statuszeile.
+- Spielwerte für Feed, Ticker, Momente und Zeugnis stehen in `data/game_values.json` (Abschnitt `show` und `timelapse`).
+
+### Sichtprüfung
+
+Angesehen (1280 × 720, echter Renderer): laufendes Spiel mit Ereignis-Feed (drei Momente mit Uhrzeit, neuester oben), Streamer-Ansicht (Badge, großer „LIVE-MOMENT“, großer Ticker mit Uhrzeit, Momenttext und Live-Lage, ausgeblendete Detail-Panels), Bügel-Zeugnis mit Sternen, Werten, Auszahlung, Vorher/Nachher-Bildern und vier Schaltflächen, Statuszeile nach PNG-Export sowie die exportierte PNG-Datei selbst (1040 × 472, echte Aufnahmen, kein Fallback).
+
+Dabei gefunden und behoben:
+
+- Beim Umschalten in die Streamer-Ansicht zeigte der Ticker noch den Beginntext statt des letzten Moments → Ticker übernimmt jetzt den letzten Moment.
+- Die Überschrift des großen Moments hieß in der Streamer-Ansicht „LETZTER MOMENT“ → heißt jetzt „LIVE-MOMENT“.
+- Die Brandflecken-Zelle des Zeugnisses schnitt „entstanden“ ab → gekürzt auf „0 aktiv · 0 neu“.
+- Der PNG-Export enthielt unter der Karte leeren Platz → Export wird jetzt auf die natürliche Kartenhöhe zugeschnitten.
+
+### Was in Etappe 4 nicht geprüft werden konnte
+
+- **PNG-Export ohne Renderer:** Im Headless-Testlauf (und nur dort) greift ein grafischer Fallback ohne Schrift (Papier, Sterne, Zeitraffer-Bilder); er ist als gültige PNG geprüft. Im echten Renderer enthält das exportierte Zeugnis die vollständige Karte mit Text (als Datei und Screenshot geprüft).
+- **Speicherort unter Windows:** Der Export landet in `user://zeugnisse/buegel-zeugnis_<planet>.png`, unter Windows also im AppData-Benutzerordner. Geprüft wurde der Pfad nur auf Linux; der Windows-Pfad ist nicht ausprobiert.
+- **Echte Klicks auf die neuen Schaltflächen:** Export, Zeitraffer-Wiedergabe und Zurück-Schaltflächen wurden über ihre Methoden ausgelöst; kein Mensch hat sie mit der Maus angeklickt.
+- **Langer Zeitraffer im echten Spielverlauf:** Die echten Aufnahmen wurden im Sichtprüf-Harness und Test ausgelöst; die automatischen Aufnahmen per Intervall, Fortschritts-Marken und nach Wolken-Rückschritt sind implementiert, aber nicht über eine komplette lange Spielrunde beobachtet.
+- **Weiterhin offen:** Start der Windows-EXE auf echtem Windows, Ton mit Ohren, echte Grafikkarte, andere Auflösungen, Balance in echten Spielrunden.

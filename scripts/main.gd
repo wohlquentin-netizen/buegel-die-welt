@@ -17,6 +17,10 @@ var menu_root: Control
 var overlay_root: Control
 var _backdrop: Control
 var _last_summary: Dictionary = {}
+var _last_frames_data: Dictionary = {}
+var _certificate_card: Control
+var _certificate_status: Label
+var _last_export_result: Dictionary = {}
 
 
 func _ready() -> void:
@@ -321,6 +325,8 @@ func _clear_overlay() -> void:
 	_backdrop = null
 	if overlay_root != null:
 		UiKit.clear_children(overlay_root)
+	_certificate_card = null
+	_certificate_status = null
 
 
 func _begin_overlay(alpha: float = 0.78) -> CenterContainer:
@@ -619,110 +625,48 @@ func open_help() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Ergebnis (Etappe 1: einfache Karte; wird in Etappe 4 zur Show-Karte)
+# Ergebnis: „Bügel-Zeugnis“ mit Zeitraffer und PNG-Export (Etappe 4)
 # ---------------------------------------------------------------------------
 
-func _paper_stat_cell(title: String, value: String, accent: Color = UiKit.INK) -> PanelContainer:
-	var cell := PanelContainer.new()
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cell.add_theme_stylebox_override("panel", UiKit.style_box(Color(0.94, 0.88, 0.76, 0.9), 14, Color(0.07, 0.1, 0.22, 0.12), 1, 14, 8, 0, 0))
-	var v := UiKit.make_vbox(1)
-	cell.add_child(v)
-	v.add_child(UiKit.make_label(title, 12, UiKit.INK_SOFT, "body"))
-	var val := UiKit.make_label(value, 22, accent, "body")
-	v.add_child(val)
-	return cell
-
-
-func _payout_breakdown(payout: Dictionary) -> String:
-	var cfg := GameData.rewards_cfg()
-	var parts: Array[String] = ["Basis %d" % int(payout.get("base", 0))]
-	if bool(payout.get("replay", false)):
-		parts.append("Wiederholung ×%s" % str(float(cfg.get("replay_factor", 0.45))).replace(".", ","))
-	else:
-		if bool(payout.get("time_bonus", false)):
-			parts.append("Zeit +%d %%" % int(round(float(cfg.get("time_bonus_pct", 0.2)) * 100.0)))
-		if bool(payout.get("clean_bonus", false)):
-			parts.append("Sauber +%d %%" % int(round(float(cfg.get("clean_bonus_pct", 0.15)) * 100.0)))
-		if bool(payout.get("no_cloud_bonus", false)):
-			parts.append("Keine Wolke +%d %%" % int(round(float(cfg.get("no_cloud_bonus_pct", 0.1)) * 100.0)))
-		if float(payout.get("combo_ratio", 0.0)) > 0.0:
-			parts.append("Combo +%d %%" % int(round(float(cfg.get("combo_bonus_pct", 0.15)) * float(payout.get("combo_ratio", 0.0)) * 100.0)))
-	return "  ·  ".join(parts)
-
-
 func _show_result_overlay(summary: Dictionary) -> void:
-	var planet_id := str(summary.get("planet_id", ""))
-	var planet := GameData.get_planet(planet_id)
-	var payout: Dictionary = summary.get("payout", {})
-	var save_result: Dictionary = summary.get("save_result", {})
-	var stars := int(summary.get("stars", 1))
-
+	var frames_data: Dictionary = {"frames": [], "is_fallback": true}
+	if world != null:
+		frames_data = world.call("get_timelapse_frames")
+	_last_frames_data = frames_data
+	_last_export_result = {}
 	var center := _begin_overlay(0.82)
-	var panel := UiKit.make_panel("paper")
-	panel.custom_minimum_size = Vector2(660, 0)
-	center.add_child(panel)
-	var v := UiKit.make_vbox(8)
-	panel.add_child(v)
+	_certificate_card = CertificateCard.build_card(summary, frames_data, {
+		"on_again": func() -> void: start_planet(str(summary.get("planet_id", ""))),
+		"on_workshop": func() -> void: open_workshop(),
+		"on_menu": func() -> void: show_main_menu(),
+		"on_export": func() -> void: _on_export_pressed()
+	})
+	center.add_child(_certificate_card)
+	var status_variant: Variant = _certificate_card.get_meta("status_label", null)
+	_certificate_status = status_variant as Label
+	var again_variant: Variant = _certificate_card.get_meta("again_button", null)
+	if again_variant is Button:
+		(again_variant as Button).call_deferred("grab_focus")
 
-	var chip_wrap := CenterContainer.new()
-	v.add_child(chip_wrap)
-	chip_wrap.add_child(UiKit.make_chip("BÜGEL-ZEUGNIS  ·  ETAPPE %d" % int(GameData.meta().get("etappe", 1)), UiKit.INK, UiKit.CREAM, 14))
 
-	v.add_child(UiKit.make_title("GLATT!", 88, UiKit.CORAL, HORIZONTAL_ALIGNMENT_CENTER, 0))
-	var stars_row := StarsRow.new()
-	stars_row.star_size = 42.0
-	stars_row.custom_minimum_size = Vector2(150, 48)
-	stars_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(stars_row)
-	stars_row.set_stars(stars)
-	stars_row.animate_in()
+func _on_export_pressed() -> void:
+	await export_certificate()
 
-	var grade := GameData.get_grade_title(stars)
-	v.add_child(UiKit.make_label("%s  ·  %s" % [str(planet.get("name", "")), grade], 25, UiKit.INK, "body", HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UiKit.make_label(str(planet.get("complete_quip", "")), 17, UiKit.INK_SOFT, "body", HORIZONTAL_ALIGNMENT_CENTER, true, 0))
-	v.add_child(UiKit.make_divider(Color(0.07, 0.1, 0.22, 0.14), 2))
 
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	v.add_child(grid)
-	var time_text := UiKit.format_time(float(summary.get("elapsed_time", 0.0)))
-	if bool(save_result.get("new_best", false)):
-		time_text += "  ·  Rekord!"
-	grid.add_child(_paper_stat_cell("ZEIT", time_text))
-	grid.add_child(_paper_stat_cell("BESTE COMBO", "x%d" % int(summary.get("max_combo", 1)), UiKit.CORAL))
-	grid.add_child(_paper_stat_cell("BRANDFLECKEN", "%d aktiv  ·  %d entstanden" % [int(summary.get("brands_active", 0)), int(summary.get("brands_created", 0))], UiKit.CORAL if int(summary.get("brands_active", 0)) > 0 else UiKit.INK))
-	grid.add_child(_paper_stat_cell("EINGELAUFEN", "%d %%" % int(round(float(summary.get("shrink_pct", 0.0)) * 100.0)), UiKit.INK))
-
-	var pay_panel := PanelContainer.new()
-	pay_panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.INK, 18, Color(1.0, 0.82, 0.4, 0.25), 2, 18, 10, 8, 4))
-	v.add_child(pay_panel)
-	var pay_h := UiKit.make_hbox(10)
-	pay_panel.add_child(pay_h)
-	var pay_info := UiKit.make_vbox(1)
-	pay_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pay_h.add_child(pay_info)
-	pay_info.add_child(UiKit.make_label("AUSZAHLUNG", 13, UiKit.MUTED, "body"))
-	var breakdown := _payout_breakdown(payout)
-	var breakdown_label := UiKit.make_label(breakdown, 12, Color(0.8, 0.85, 0.95), "body")
-	breakdown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pay_info.add_child(breakdown_label)
-	var pay_value := UiKit.make_title("+%d KNÖPFE" % int(payout.get("total", 0)), 34, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT, 5)
-	pay_h.add_child(pay_value)
-
-	v.add_child(UiKit.make_spacer(0, 2))
-	var foot := UiKit.make_hbox(10)
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(foot)
-	var again_btn := UiKit.make_button("NOCHMAL BÜGELN", "secondary", Vector2(230, 50), 19)
-	again_btn.pressed.connect(func() -> void: start_planet(planet_id))
-	foot.add_child(again_btn)
-	var shop_btn := UiKit.make_button("WERKSTATT", "yellow", Vector2(190, 50), 19)
-	shop_btn.pressed.connect(func() -> void: open_workshop())
-	foot.add_child(shop_btn)
-	var menu_btn := UiKit.make_button("HAUPTMENÜ", "primary", Vector2(220, 50), 20)
-	menu_btn.pressed.connect(show_main_menu)
-	foot.add_child(menu_btn)
-	again_btn.call_deferred("grab_focus")
+func export_certificate() -> Dictionary:
+	if _last_summary.is_empty():
+		return {"ok": false, "path": "", "abs_path": "", "fallback": true}
+	if _last_frames_data.is_empty() and world != null:
+		_last_frames_data = world.call("get_timelapse_frames")
+	var planet_id := str(_last_summary.get("planet_id", "planet"))
+	var path := CertificateCard.default_export_path(planet_id)
+	var result: Dictionary = await CertificateCard.export_png(_last_summary, _last_frames_data, path)
+	_last_export_result = result
+	var ok := bool(result.get("ok", false))
+	if _certificate_status != null and is_instance_valid(_certificate_status):
+		if ok:
+			_certificate_status.text = "PNG gespeichert: %s" % str(result.get("abs_path", path))
+		else:
+			_certificate_status.text = "PNG-Export fehlgeschlagen."
+	AudioManager.play_sfx("stamp" if ok else "deny")
+	return result

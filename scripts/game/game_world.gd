@@ -99,6 +99,7 @@ var rng := RandomNumberGenerator.new()
 
 # Zeitraffer
 var _frames: Array = []
+var _capture_last_progress := 0.0
 var _capture_delay := 0.3
 var _capture_timer := 0.0
 var _progress_capture_flags: Dictionary = {}
@@ -520,8 +521,9 @@ func _clear_level_objects() -> void:
 
 
 func _capture_into_cleanup() -> void:
-	# Platzhalter für spätere Aufräumarbeiten an Zeitraffer-Daten
-	pass
+	_frames.clear()
+	_progress_capture_flags.clear()
+	_capture_last_progress = 0.0
 
 
 func _init_level_systems() -> void:
@@ -940,7 +942,15 @@ func _update_timelapse(delta: float) -> void:
 
 
 func _update_timelapse_capture(_delta: float) -> void:
-	pass
+	# Zusätzliche Aufnahme, wenn eine Dampfwolke den Fortschritt zurückwirft.
+	if mode != MODE_PLAY or planet == null:
+		return
+	var prog := planet.get_progress()
+	if prog < _capture_last_progress - 0.04:
+		_capture_last_progress = prog
+		_capture_frame()
+	else:
+		_capture_last_progress = maxf(_capture_last_progress, prog)
 
 
 func _update_auto_workers(delta: float) -> void:
@@ -1813,6 +1823,7 @@ func _start_timelapse_timers() -> void:
 	_capture_delay = float(cfg_c.get("first_capture_delay", 0.3))
 	_capture_timer = float(cfg_timelapse.get("interval", 1.6))
 	_progress_capture_flags.clear()
+	_capture_last_progress = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -1880,6 +1891,11 @@ func get_summary() -> Dictionary:
 
 func get_frames() -> Array:
 	return _frames.duplicate()
+
+
+func get_timelapse_frames() -> Dictionary:
+	var planet_color := UiKit.color_from_hex(str(fabric.get("color", "#58b7ff")), UiKit.SKY)
+	return Timelapse.collect_frames(_frames, cfg_timelapse, planet_color)
 
 
 func get_progress() -> float:

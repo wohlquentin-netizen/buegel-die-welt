@@ -73,6 +73,18 @@ var _finish_banner: Label
 var _finish_tween: Tween
 var _finish_subtitle: Label
 
+# Ereignis-Feed & Ticker (Etappe 4)
+var _feed: Array = []
+var _elapsed := 0.0
+var _feed_panel: PanelContainer
+var _feed_rows: Array = []
+var _ticker_panel: PanelContainer
+var _ticker_style: StyleBoxFlat
+var _ticker_time: Label
+var _ticker_label: Label
+var _ticker_stats: Label
+var _ticker_tween: Tween
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -386,6 +398,38 @@ func _build_bottom_elements() -> void:
 	_hint_label = UiKit.make_label("LINKS: BÜGELN  ·  RECHTS: DAMPFSTOSS  ·  A/D: KAMERA  ·  ESC: PAUSE", 14, Color(0.82, 0.87, 0.96), "body", HORIZONTAL_ALIGNMENT_CENTER)
 	_controls_panel.add_child(_hint_label)
 
+	# Ereignis-Feed unten mittig (zwischen Tutorial und Momentkarte)
+	_feed_panel = PanelContainer.new()
+	_feed_panel.name = "EreignisFeed"
+	_feed_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_feed_panel.offset_left = 440
+	_feed_panel.offset_right = -440
+	_feed_panel.offset_top = -206
+	_feed_panel.offset_bottom = -62
+	_feed_panel.add_theme_stylebox_override("panel", UiKit.style_box(Color(0.05, 0.085, 0.21, 0.9), 20, Color(0.55, 0.67, 0.98, 0.3), 1, 14, 9, 10, 4))
+	_feed_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_feed_panel)
+	var fv := UiKit.make_vbox(3)
+	fv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feed_panel.add_child(fv)
+	var fh := UiKit.make_hbox(8)
+	fh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fv.add_child(fh)
+	fh.add_child(UiKit.make_label("EREIGNIS-FEED", 12, UiKit.MUTED, "body"))
+	var fsp := Control.new()
+	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fh.add_child(fsp)
+	fh.add_child(UiKit.make_label("LIVE", 12, UiKit.CORAL, "body"))
+	var feed_lines := maxi(1, int(GameData.show_cfg().get("feed_lines", 3)))
+	for _i in feed_lines:
+		var row := UiKit.make_label("", 14, UiKit.CREAM, "body")
+		row.clip_text = true
+		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		row.custom_minimum_size = Vector2(0, 25)
+		fv.add_child(row)
+		_feed_rows.append(row)
+
 	# Tutorial unten links
 	_tutorial_panel = PanelContainer.new()
 	_tutorial_panel.name = "TutorialPanel"
@@ -460,6 +504,36 @@ func _build_streamer_and_finish() -> void:
 	sh.add_child(_streamer_dot)
 	sh.add_child(UiKit.make_label("STREAMER-ANSICHT  ·  ZIEL: 100 % GLATT", 14, UiKit.CREAM, "body"))
 
+	# Großer Ticker unten (nur Streamer-Ansicht)
+	_ticker_panel = PanelContainer.new()
+	_ticker_panel.name = "StreamerTicker"
+	_ticker_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_ticker_panel.offset_left = 40
+	_ticker_panel.offset_right = -40
+	_ticker_panel.offset_top = -124
+	_ticker_panel.offset_bottom = -26
+	_ticker_style = UiKit.style_box(Color(0.04, 0.07, 0.18, 0.94), 22, Color(1.0, 0.82, 0.4, 0.75), 2, 22, 12, 12, 5)
+	_ticker_panel.add_theme_stylebox_override("panel", _ticker_style)
+	_ticker_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_panel.visible = false
+	add_child(_ticker_panel)
+	var tk := UiKit.make_hbox(16)
+	tk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_panel.add_child(tk)
+	_ticker_time = UiKit.make_title("0:00", 28, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, 5)
+	_ticker_time.custom_minimum_size = Vector2(78, 0)
+	_ticker_time.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tk.add_child(_ticker_time)
+	_ticker_label = UiKit.make_title(str(GameData.show_cfg().get("ticker_idle", "Bügel die Welt!")), 27, UiKit.CREAM, HORIZONTAL_ALIGNMENT_LEFT, 5)
+	_ticker_label.clip_text = true
+	_ticker_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_ticker_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ticker_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tk.add_child(_ticker_label)
+	_ticker_stats = UiKit.make_label("", 15, UiKit.MUTED, "body", HORIZONTAL_ALIGNMENT_RIGHT)
+	_ticker_stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tk.add_child(_ticker_stats)
+
 	_finish_banner = UiKit.make_title("GLATT!", 156, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, 26, UiKit.INK)
 	_finish_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_finish_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -509,6 +583,8 @@ func update_snapshot(snap: Dictionary) -> void:
 	var streamer := bool(Settings.streamer_mode)
 	if streamer != _is_streamer:
 		_apply_streamer_layout(streamer)
+	_elapsed = float(snap.get("time", _elapsed))
+	_tool_panel.visible = not _is_streamer
 
 	# Kopf
 	var p_title := str(snap.get("planet_name", "")).to_upper()
@@ -578,7 +654,9 @@ func update_snapshot(snap: Dictionary) -> void:
 
 	# Chaos
 	var chaos_on := bool(snap.get("chaos_enabled", false))
-	_chaos_panel.visible = chaos_on
+	_chaos_panel.visible = chaos_on and not _is_streamer
+	if _is_streamer:
+		_ticker_stats.text = _ticker_stats_text(snap) if chaos_on else ""
 	if chaos_on:
 		_chaos_brands_value.text = str(int(snap.get("brands_active", 0)))
 		_chaos_shrink_value.text = "%d %%" % int(round(float(snap.get("shrink_pct", 0.0)) * 100.0))
@@ -689,7 +767,7 @@ func show_moment(text: String, kind: String = "info") -> void:
 	_last_moment_text = text
 	_last_moment_kind = kind
 	_moment_label.text = text
-	_moment_heading.text = "LETZTER MOMENT" if _is_streamer else "MOMENT!"
+	_moment_heading.text = "LIVE-MOMENT" if _is_streamer else "MOMENT!"
 	var accent := _moment_accent(kind)
 	_moment_panel_style.border_color = Color(accent.r, accent.g, accent.b, 0.8)
 	_moment_panel.add_theme_stylebox_override("panel", _moment_panel_style)
@@ -700,6 +778,13 @@ func show_moment(text: String, kind: String = "info") -> void:
 		_moment_tween.kill()
 	_moment_tween = create_tween()
 	_moment_tween.tween_property(_moment_panel, "modulate", Color(1, 1, 1, 1), 0.35)
+	_feed.append({"text": text, "kind": kind, "time": UiKit.format_time(_elapsed)})
+	var max_entries := maxi(1, int(GameData.show_cfg().get("feed_max", 6)))
+	while _feed.size() > max_entries:
+		_feed.remove_at(0)
+	_refresh_feed()
+	if _is_streamer:
+		_set_ticker(text, kind, _elapsed)
 
 
 func _moment_accent(kind: String) -> Color:
@@ -753,19 +838,41 @@ func _hide_finish_banner() -> void:
 func _apply_streamer_layout(streamer: bool) -> void:
 	_is_streamer = streamer
 	_streamer_badge.visible = streamer
+	if _ticker_panel != null:
+		_ticker_panel.visible = streamer
+	if _tool_panel != null:
+		_tool_panel.visible = not streamer
+	if _feed_panel != null:
+		_feed_panel.visible = not streamer
 	if streamer:
-		_moment_panel.offset_left = -480
-		_moment_panel.offset_top = -232
-		_moment_heading.text = "LETZTER MOMENT"
-		_moment_label.add_theme_font_size_override("font_size", 24)
+		if _chaos_panel != null:
+			_chaos_panel.visible = false
+		_moment_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_moment_panel.offset_left = -420
+		_moment_panel.offset_right = 420
+		_moment_panel.offset_top = 180
+		_moment_panel.offset_bottom = 336
+		_moment_heading.text = "LIVE-MOMENT"
+		_moment_label.add_theme_font_size_override("font_size", 26)
 		if _last_moment_text != "":
 			_moment_label.text = _last_moment_text
 			_moment_panel_style.border_color = Color(_moment_accent(_last_moment_kind), 0.8)
-			_moment_panel.visible = true
 			_moment_time_left = 9999.0
+		else:
+			_moment_label.text = "Bereit für die nächste Falte!"
+			_moment_time_left = 9999.0
+		_moment_panel.visible = true
+		if _last_moment_text != "":
+			_set_ticker(_last_moment_text, _last_moment_kind, _elapsed)
+		else:
+			_ticker_label.text = str(GameData.show_cfg().get("ticker_idle", "Bügel die Welt!"))
+			_ticker_time.text = str(GameData.show_cfg().get("ticker_default_time", "0:00"))
 	else:
+		_moment_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		_moment_panel.offset_left = -440
+		_moment_panel.offset_right = -20
 		_moment_panel.offset_top = -206
+		_moment_panel.offset_bottom = -62
 		_moment_heading.text = "MOMENT!"
 		_moment_label.add_theme_font_size_override("font_size", 20)
 		_moment_time_left = MOMENT_HOLD if _last_moment_text != "" else 0.0
@@ -773,12 +880,105 @@ func _apply_streamer_layout(streamer: bool) -> void:
 			_moment_panel.visible = false
 
 
+func _refresh_feed() -> void:
+	if _feed_rows.is_empty():
+		return
+	var idle_text := str(GameData.show_cfg().get("feed_idle", "Noch nichts passiert. Bügle los!"))
+	for i in _feed_rows.size():
+		var row: Label = _feed_rows[i]
+		if i == 0 and _feed.is_empty():
+			row.text = idle_text
+			row.add_theme_color_override("font_color", UiKit.MUTED)
+			row.visible = true
+		elif i < _feed.size():
+			var entry: Dictionary = _feed[_feed.size() - 1 - i]
+			row.text = "%s  %s" % [str(entry.get("time", "0:00")), str(entry.get("text", ""))]
+			row.add_theme_color_override("font_color", _moment_accent(str(entry.get("kind", ""))).lerp(Color.WHITE, 0.25) if i == 0 else Color(0.78, 0.83, 0.93))
+			row.visible = true
+		else:
+			row.visible = false
+
+
+func _set_ticker(text: String, kind: String, time_value: float) -> void:
+	if _ticker_label == null:
+		return
+	var accent := _moment_accent(kind)
+	_ticker_time.text = UiKit.format_time(time_value)
+	_ticker_label.text = text
+	_ticker_label.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.35))
+	_ticker_style.border_color = Color(accent.r, accent.g, accent.b, 0.8)
+	if _ticker_tween != null and _ticker_tween.is_valid():
+		_ticker_tween.kill()
+	_ticker_label.modulate = Color(1.3, 1.2, 1.0, 1.0)
+	_ticker_tween = create_tween()
+	_ticker_tween.tween_property(_ticker_label, "modulate", Color(1, 1, 1, 1), 0.4)
+
+
+func _ticker_stats_text(snap: Dictionary) -> String:
+	var wind := "BEREIT" if bool(snap.get("wind_ready", true)) else "%.1f s" % maxf(0.0, float(snap.get("wind_cooldown", 0.0)))
+	return "BRANDFLECKEN %d  ·  WOLKEN %d  ·  PROTEST %d  ·  WIND %s" % [int(snap.get("brands_active", 0)), int(snap.get("clouds_active", 0)), int(snap.get("protesters", 0)), wind]
+
+
+func is_streamer_active() -> bool:
+	return _is_streamer
+
+
+func get_feed_texts() -> Array:
+	var out: Array = []
+	for i in range(_feed.size() - 1, -1, -1):
+		out.append(str((_feed[i] as Dictionary).get("text", "")))
+	return out
+
+
+func get_feed_count() -> int:
+	return _feed.size()
+
+
+func get_ticker_text() -> String:
+	return _ticker_label.text if _ticker_label != null else ""
+
+
+func is_ticker_visible() -> bool:
+	return _ticker_panel != null and _ticker_panel.visible
+
+
+func is_tool_panel_visible() -> bool:
+	return _tool_panel != null and _tool_panel.visible
+
+
+func is_chaos_panel_visible() -> bool:
+	return _chaos_panel != null and _chaos_panel.visible
+
+
+func is_feed_panel_visible() -> bool:
+	return _feed_panel != null and _feed_panel.visible
+
+
+func get_visible_feed_lines() -> Array:
+	var out: Array = []
+	for row in _feed_rows:
+		var l: Label = row
+		if l.visible:
+			out.append(l.text)
+	return out
+
+
 func reset_for_level() -> void:
 	_moment_time_left = 0.0
 	_last_moment_text = ""
 	_last_moment_kind = ""
+	_feed.clear()
+	_elapsed = 0.0
+	_refresh_feed()
+	if _ticker_label != null:
+		_ticker_label.text = str(GameData.show_cfg().get("ticker_idle", "Bügel die Welt!"))
+		_ticker_label.add_theme_color_override("font_color", UiKit.CREAM)
+		_ticker_time.text = str(GameData.show_cfg().get("ticker_default_time", "0:00"))
+		_ticker_stats.text = ""
 	if _moment_panel != null:
 		_moment_panel.visible = _is_streamer
+		if _is_streamer:
+			_moment_label.text = "Bereit für die nächste Falte!"
 	_hide_finish_banner()
 	if _progress_bar != null:
 		_progress_bar.snap()
