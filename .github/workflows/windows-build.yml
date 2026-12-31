@@ -1,0 +1,148 @@
+name: Windows-Build
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-und-build:
+    name: Testen und Windows-ZIP bauen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: Quellcode aus Bootstrap-Archiv einspielen
+        if: hashFiles('.bootstrap/source.tar.xz.b64.*') != ''
+        run: |
+          set -euo pipefail
+          cat .bootstrap/source.tar.xz.b64.* | base64 -d > /tmp/source.tar.xz
+          tar -xJf /tmp/source.tar.xz -C .
+          rm -rf .bootstrap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Etappe 1: Godot-Projekt, Tests und Windows-Build"
+          git push
+
+      - name: Godot 4.3 installieren
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d /tmp/godot_editor
+          cp /tmp/godot_editor/Godot_v4.3-stable_linux.x86_64 "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --headless --version
+
+      - name: Windows-Exportvorlagen cachen
+        id: template-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-4.3-stable-windows-templates-v1
+
+      - name: Windows-Exportvorlagen laden
+        if: steps.template-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -j -oq /tmp/templates.tpz 'templates/windows_release_x86_64.exe' 'templates/windows_release_x86_64_console.exe' 'templates/windows_debug_x86_64.exe' 'templates/windows_debug_x86_64_console.exe' 'templates/version.txt' -d "$HOME/.local/share/godot/export_templates/4.3.stable"
+          ls -lh "$HOME/.local/share/godot/export_templates/4.3.stable"
+
+      - name: Xvfb und Mesa für echten OpenGL-Testlauf installieren
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libfontconfig1 libxkbcommon-x11-0
+
+      - name: Import und Testlauf (Headless)
+        run: |
+          set -euo pipefail
+          export GODOT_BIN="$HOME/.local/bin/godot"
+          bash tools/fetch_fonts.sh
+          "$GODOT_BIN" --headless --path . --import
+          "$GODOT_BIN" --headless --path . res://tests/test_runner.tscn
+
+      - name: Testlauf mit echtem OpenGL-Renderer (Xvfb)
+        run: |
+          set -euo pipefail
+          export GODOT_BIN="$HOME/.local/bin/godot"
+          xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path . --rendering-driver opengl3 res://tests/test_runner.tscn
+
+      - name: Windows-EXE exportieren
+        run: |
+          set -euo pipefail
+          export GODOT_BIN="$HOME/.local/bin/godot"
+          bash tools/build_windows.sh
+          file build/windows/BuegelDieWelt.exe
+          stat -c '%s Bytes' build/windows/BuegelDieWelt.exe
+
+      - name: ZIP und Release-Dateien paketieren
+        id: package
+        run: |
+          set -euo pipefail
+          STAGE=$(python3 -c "import json; d=json.load(open('data/game_values.json', encoding='utf-8')); print(d['meta']['etappe'])")
+          VERSION=$(python3 -c "import json; d=json.load(open('data/game_values.json', encoding='utf-8')); print(d['meta']['version'])")
+          STAGE_NAME=$(python3 -c "import json; d=json.load(open('data/game_values.json', encoding='utf-8')); print(d['meta']['stage_name'])")
+          NAME="BuegelDieWelt-Etappe-${STAGE}-Windows-x86_64"
+          mkdir -p "dist/${NAME}"
+          cp build/windows/BuegelDieWelt.exe "dist/${NAME}/BuegelDieWelt.exe"
+          cp README.md "dist/${NAME}/LIESMICH.md"
+          cp PLAN.md "dist/${NAME}/PLAN.md"
+          (cd dist && zip -r -9 "${NAME}.zip" "${NAME}" >/dev/null)
+          (cd dist && sha256sum "${NAME}.zip" > SHA256SUMS.txt)
+          {
+            echo "## Bügel die Welt – Etappe ${STAGE}: ${STAGE_NAME}"
+            echo ""
+            echo "Version ${VERSION} · Windows 64 Bit · Godot 4.3"
+            echo ""
+            echo "### Download"
+            echo "- \`${NAME}.zip\` enthält \`BuegelDieWelt.exe\` (PCK eingebettet), \`LIESMICH.md\` und \`PLAN.md\`."
+            echo "- ZIP entpacken und \`BuegelDieWelt.exe\` starten. Keine Installation nötig."
+            echo ""
+            echo "### In dieser Etappe"
+            echo "${STAGE_NAME}"
+            echo ""
+            echo "### Automatische Prüfungen"
+            echo "- Testlauf mit echtem OpenGL-Renderer (Xvfb/Mesa) und Headless-Testlauf waren erfolgreich."
+            echo "- Godot-Import und Windows-Export mit Godot 4.3 auf dem Linux-Runner."
+            echo "- SHA-256 in \`SHA256SUMS.txt\`."
+            echo ""
+            echo "Hinweis: Die EXE wurde auf dem Linux-Runner gebaut und dort nicht unter Windows gestartet. Details im Repository unter docs/TESTBERICHT.md."
+          } > dist/RELEASE_NOTES.md
+          echo "stage=${STAGE}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          ls -lh dist
+
+      - name: ZIP als Build-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: BuegelDieWelt-Windows-Etappe-${{ steps.package.outputs.stage }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: GitHub-Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="etappe-${{ steps.package.outputs.stage }}"
+          TITLE="Bügel die Welt – Etappe ${{ steps.package.outputs.stage }} (Windows)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file dist/RELEASE_NOTES.md --latest
+          else
+            gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt --title "$TITLE" --notes-file dist/RELEASE_NOTES.md --latest
+          fi
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
