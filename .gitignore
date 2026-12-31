@@ -1,0 +1,12 @@
+# Godot-Cache
+.godot/
+*.translation
+
+# Build-Ausgaben
+build/
+dist/
+*.log
+
+# Lokale Hilfsdateien
+.DS_Store
+Thumbs.db

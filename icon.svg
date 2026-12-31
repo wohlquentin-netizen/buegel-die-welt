@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a5e"/>
+      <stop offset="1" stop-color="#080d22"/>
+    </linearGradient>
+    <radialGradient id="planet" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#9ee4ff"/>
+      <stop offset="0.55" stop-color="#4aa9f5"/>
+      <stop offset="1" stop-color="#2358b8"/>
+    </radialGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8b6f"/>
+      <stop offset="1" stop-color="#e94a3d"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="52" fill="url(#bg)"/>
+  <circle cx="48" cy="54" r="4" fill="#ffd166"/>
+  <circle cx="208" cy="46" r="3" fill="#fff4dc"/>
+  <circle cx="218" cy="192" r="4" fill="#58c4ff"/>
+  <circle cx="36" cy="188" r="2.5" fill="#fff4dc"/>
+  <circle cx="126" cy="134" r="76" fill="#3f8de0" opacity="0.25"/>
+  <circle cx="126" cy="134" r="66" fill="url(#planet)"/>
+  <path d="M68 150 L92 112 L112 132 L136 92 L160 128 L180 108 L190 156 L168 176 L148 154 L122 182 L98 158 L80 174 Z" fill="#2a67c9" opacity="0.85"/>
+  <path d="M74 146 L94 116 L113 134 L136 98 L157 130 L178 114 L183 146" fill="none" stroke="#bfeaff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
+  <ellipse cx="150" cy="196" rx="70" ry="16" fill="#040817" opacity="0.45"/>
+  <g transform="translate(94 122) rotate(-18 60 40)">
+    <path d="M18 58 C12 43 29 34 46 37 L103 37 C124 39 128 57 112 64 L30 66 C22 66 19 62 18 58 Z" fill="url(#iron)"/>
+    <rect x="26" y="62" width="92" height="11" rx="5.5" fill="#e8eefc"/>
+    <path d="M44 38 C44 20 80 20 80 38" fill="none" stroke="#fff4dc" stroke-width="10" stroke-linecap="round"/>
+    <rect x="42" y="45" width="42" height="9" rx="4.5" fill="#13245a" opacity="0.55"/>
+    <circle cx="106" cy="52" r="5" fill="#ffd166"/>
+  </g>
+  <circle cx="199" cy="136" r="14" fill="#ffd166"/>
+  <circle cx="199" cy="136" r="7" fill="#1b2a5e"/>
+  <circle cx="196" cy="133" r="1.6" fill="#1b2a5e"/>
+  <circle cx="202" cy="133" r="1.6" fill="#1b2a5e"/>
+  <circle cx="196" cy="139" r="1.6" fill="#1b2a5e"/>
+  <circle cx="202" cy="139" r="1.6" fill="#1b2a5e"/>
+  <path d="M202 110 L204 96 L214 90 L207 104 Z" fill="#fff4dc"/>
+  <path d="M202 110 L196 96 L186 90 L194 104 Z" fill="#ffd166"/>
+</svg>
